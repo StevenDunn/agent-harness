@@ -1,0 +1,22 @@
+# copier.yml (placed in the root of agent-harness)
+_min_copier_version: "9.0.0"
+_subdirectory: "."
+_exclude:
+  - "copier.yml"
+  - ".git"
+  - ".github/workflows/template-test.yml"
+
+project_name:
+  type: str
+  help: "Repository or project slug (e.g., platform-guardrails-aws)"
+
+include_terraform:
+  type: bool
+  default: true
+  help: "Include Terraform guardrails skill and infra/ directory?"
+
+aws_region:
+  type: str
+  default: "us-east-2"
+  when: "{{ include_terraform }}"
+  help: "Default AWS region for provider configuration"
