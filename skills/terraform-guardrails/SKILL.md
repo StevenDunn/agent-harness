@@ -20,3 +20,13 @@ description: Author, review, or modify Terraform infrastructure modules, IAM pol
    terraform fmt -recursive infra/
    terraform -chdir=infra/envs/dev init -backend=false
    terraform -chdir=infra/envs/dev validate
+
+## Using Checkov Effectively
+1. **Run scoped & readable checks:** Execute Checkov against the target Terraform directory using `--framework terraform --compact --quiet` so output highlights only failed checks without wall-of-text snippets.
+2. **Fix real risks first:** Prioritize and resolve findings around public ingress, missing S3 public-access blocks, unencrypted storage/databases, IMDSv2 enforcement, and wildcard IAM permissions before touching anything else.
+3. **Never blanket-skip to pass:** Do not add broad skips or suppress checks merely to force a passing exit code. Fix the underlying Terraform configuration whenever practical.
+4. **Document narrow exceptions only:** Only add an inline `#checkov:skip=<ID>:<justfication>` comment when a control is structurally inapplicable (such as an access-log target bucket needing logging itself), and record the exception in `specs/changes/<slug>.md`
+
+## If Validation or Checkov Fail:
+1. Read the exact rule ID (e.g. CKV_AWS_18) and resource address. 
+2. Fix the root security control in Terraform rather than adding `#checkov:skip` annotations.
