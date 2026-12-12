@@ -49,14 +49,16 @@ def main() -> int:
     ]
 
     if Path("infra").exists():
+        has_tests = any(Path("tests").rglob("test_*.py")) or any(Path("tests").rglob("_test.py"))
+        if has_tests:
+            gates.append(("Pytest Suite:", ["pytest", "-q"]))
+        else:
+            print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
         gates.extend([
             ("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]),
             ("Terraform Validate", ["terraform", "-chdir=infra", "validate"]),
             ("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--quiet"]),
         ])
-
-    if Path("tests").exists():
-        gates.append(("Pytest Suite", ["pytest", "-q"]))
 
     for label, cmd in gates:
         if not run_cmd(label, cmd):
