@@ -1,8 +1,8 @@
-# copier.yml (placed in the root of agent-harness)
+# copier.yaml (placed in the root of agent-harness)
 _min_copier_version: "9.0.0"
 _subdirectory: "."
 _exclude:
-  - "copier.yml"
+  - "copier.yaml"
   - ".git"
   - ".github/workflows/template-test.yml"
 

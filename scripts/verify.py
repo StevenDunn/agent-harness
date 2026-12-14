@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic fail-closed verification gate for agentic edits."""
 
+import json
 import re
 import subprocess
 import sys
@@ -12,6 +13,11 @@ SECRET_PATTERNS = [
 ]
 
 SKIP_DIRS = {".git", ".terraform", "__pycache__", ".venv"}
+
+JSON_CONFIG_FILES = [
+    Path(".gemini/hooks.json"),
+    Path(".claude/settings.json"),
+]
 
 
 def scan_secrets() -> list[str]:
@@ -30,6 +36,32 @@ def scan_secrets() -> list[str]:
     return errors
 
 
+def validate_json_configs() -> list[str]:
+    errors: list[str] = []
+    for path in JSON_CONFIG_FILES:
+        if not path.is_file():
+            errors.append(f"{path}: missing required JSON config")
+            continue
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            errors.append(f"{path}: invalid JSON ({exc})")
+    return errors
+
+
+def discover_terraform_envs(infra_dir: Path) -> list[Path]:
+    envs_dir = infra_dir / "envs"
+    if not envs_dir.is_dir():
+        return []
+    return sorted(
+        p
+        for p in envs_dir.iterdir()
+        if p.is_dir()
+        and not p.name.startswith(".")
+        and (any(p.glob("*.tf")) or any(p.glob("*.tf.json")))
+    )
+
+
 def run_cmd(label: str, cmd: list[str]) -> bool:
     print(f"[gate] {label}: {' '.join(cmd)}")
     proc = subprocess.run(cmd, text=True)
@@ -44,21 +76,48 @@ def main() -> int:
             print(f"  - {hit}", file=sys.stderr)
         return 1
 
+    print(f"[gate] JSON Syntax Check: {', '.join(str(p) for p in JSON_CONFIG_FILES)}")
+    json_errors = validate_json_configs()
+    if json_errors:
+        print("[FAIL] JSON syntax check failed:", file=sys.stderr)
+        for err in json_errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
     gates: list[tuple[str, list[str]]] = [
         ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
     ]
 
-    if Path("infra").exists():
-        has_tests = any(Path("tests").rglob("test_*.py")) or any(Path("tests").rglob("_test.py"))
-        if has_tests:
-            gates.append(("Pytest Suite:", ["pytest", "-q"]))
+    tests_dir = Path("tests")
+    has_tests = tests_dir.is_dir() and (
+        any(tests_dir.rglob("test_*.py")) or any(tests_dir.rglob("*_test.py"))
+    )
+    if has_tests:
+        gates.append(("Pytest Suite", ["pytest", "-q"]))
+    else:
+        print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
+
+    infra_dir = Path("infra")
+    if infra_dir.is_dir():
+        gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
+
+        env_dirs = discover_terraform_envs(infra_dir)
+        if env_dirs:
+            for env_dir in env_dirs:
+                gates.extend([
+                    (
+                        f"Terraform Init ({env_dir.name})",
+                        ["terraform", f"-chdir={env_dir.as_posix()}", "init", "-backend=false", "-input=false"],
+                    ),
+                    (
+                        f"Terraform Validate ({env_dir.name})",
+                        ["terraform", f"-chdir={env_dir.as_posix()}", "validate"],
+                    ),
+                ])
         else:
-            print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
-        gates.extend([
-            ("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]),
-            ("Terraform Validate", ["terraform", "-chdir=infra", "validate"]),
-            ("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--quiet"]),
-        ])
+            print("[skip] Terraform Validate: no root environments with *.tf files found under infra/envs/")
+
+        gates.append(("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--quiet"]))
 
     for label, cmd in gates:
         if not run_cmd(label, cmd):
