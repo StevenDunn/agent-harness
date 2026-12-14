@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic fail-closed verification gate for agentic edits."""
 
+import json
 import re
 import subprocess
 import sys
@@ -12,6 +13,11 @@ SECRET_PATTERNS = [
 ]
 
 SKIP_DIRS = {".git", ".terraform", "__pycache__", ".venv"}
+
+JSON_CONFIG_FILES = [
+    Path(".gemini/hooks.json"),
+    Path(".claude/settings.json"),
+]
 
 
 def scan_secrets() -> list[str]:
@@ -30,6 +36,18 @@ def scan_secrets() -> list[str]:
     return errors
 
 
+def validate_json_configs() -> list[str]:
+    errors: list[str] = []
+    for path in JSON_CONFIG_FILES:
+        if not path.exists():
+            continue
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{path}: invalid JSON ({exc})")
+    return errors
+
+
 def run_cmd(label: str, cmd: list[str]) -> bool:
     print(f"[gate] {label}: {' '.join(cmd)}")
     proc = subprocess.run(cmd, text=True)
@@ -44,21 +62,42 @@ def main() -> int:
             print(f"  - {hit}", file=sys.stderr)
         return 1
 
+    json_errors = validate_json_configs()
+    if json_errors:
+        print("[FAIL] JSON config validation failed:", file=sys.stderr)
+        for err in json_errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
     gates: list[tuple[str, list[str]]] = [
         ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
     ]
 
-    if Path("infra").exists():
-        has_tests = any(Path("tests").rglob("test_*.py")) or any(Path("tests").rglob("_test.py"))
+    tests_dir = Path("tests")
+    if tests_dir.exists():
+        has_tests = any(tests_dir.rglob("test_*.py")) or any(tests_dir.rglob("*_test.py"))
         if has_tests:
-            gates.append(("Pytest Suite:", ["pytest", "-q"]))
+            gates.append(("Pytest Suite", ["pytest", "-q"]))
         else:
             print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
-        gates.extend([
-            ("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]),
-            ("Terraform Validate", ["terraform", "-chdir=infra", "validate"]),
-            ("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--quiet"]),
-        ])
+
+    infra_dir = Path("infra")
+    if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
+        gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
+
+        envs_dir = infra_dir / "envs"
+        if envs_dir.exists():
+            tf_roots = sorted(p for p in envs_dir.iterdir() if p.is_dir() and any(p.glob("*.tf")))
+        else:
+            tf_roots = [infra_dir] if any(infra_dir.glob("*.tf")) else []
+
+        for root in tf_roots:
+            gates.append((f"Terraform Init ({root})", ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"]))
+            gates.append((f"Terraform Validate ({root})", ["terraform", f"-chdir={root}", "validate"]))
+
+        gates.append(("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--compact", "--quiet"]))
+    elif infra_dir.exists():
+        print("[skip] Terraform & Checkov: no .tf files found in infra/")
 
     for label, cmd in gates:
         if not run_cmd(label, cmd):
