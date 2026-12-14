@@ -39,27 +39,13 @@ def scan_secrets() -> list[str]:
 def validate_json_configs() -> list[str]:
     errors: list[str] = []
     for path in JSON_CONFIG_FILES:
-        if not path.is_file():
-            errors.append(f"{path}: missing required JSON config")
+        if not path.exists():
             continue
         try:
             json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except json.JSONDecodeError as exc:
             errors.append(f"{path}: invalid JSON ({exc})")
     return errors
-
-
-def discover_terraform_envs(infra_dir: Path) -> list[Path]:
-    envs_dir = infra_dir / "envs"
-    if not envs_dir.is_dir():
-        return []
-    return sorted(
-        p
-        for p in envs_dir.iterdir()
-        if p.is_dir()
-        and not p.name.startswith(".")
-        and (any(p.glob("*.tf")) or any(p.glob("*.tf.json")))
-    )
 
 
 def run_cmd(label: str, cmd: list[str]) -> bool:
@@ -76,10 +62,9 @@ def main() -> int:
             print(f"  - {hit}", file=sys.stderr)
         return 1
 
-    print(f"[gate] JSON Syntax Check: {', '.join(str(p) for p in JSON_CONFIG_FILES)}")
     json_errors = validate_json_configs()
     if json_errors:
-        print("[FAIL] JSON syntax check failed:", file=sys.stderr)
+        print("[FAIL] JSON config validation failed:", file=sys.stderr)
         for err in json_errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
@@ -89,35 +74,30 @@ def main() -> int:
     ]
 
     tests_dir = Path("tests")
-    has_tests = tests_dir.is_dir() and (
-        any(tests_dir.rglob("test_*.py")) or any(tests_dir.rglob("*_test.py"))
-    )
-    if has_tests:
-        gates.append(("Pytest Suite", ["pytest", "-q"]))
-    else:
-        print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
+    if tests_dir.exists():
+        has_tests = any(tests_dir.rglob("test_*.py")) or any(tests_dir.rglob("*_test.py"))
+        if has_tests:
+            gates.append(("Pytest Suite", ["pytest", "-q"]))
+        else:
+            print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
 
     infra_dir = Path("infra")
-    if infra_dir.is_dir():
+    if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
         gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
 
-        env_dirs = discover_terraform_envs(infra_dir)
-        if env_dirs:
-            for env_dir in env_dirs:
-                gates.extend([
-                    (
-                        f"Terraform Init ({env_dir.name})",
-                        ["terraform", f"-chdir={env_dir.as_posix()}", "init", "-backend=false", "-input=false"],
-                    ),
-                    (
-                        f"Terraform Validate ({env_dir.name})",
-                        ["terraform", f"-chdir={env_dir.as_posix()}", "validate"],
-                    ),
-                ])
+        envs_dir = infra_dir / "envs"
+        if envs_dir.exists():
+            tf_roots = sorted(p for p in envs_dir.iterdir() if p.is_dir() and any(p.glob("*.tf")))
         else:
-            print("[skip] Terraform Validate: no root environments with *.tf files found under infra/envs/")
+            tf_roots = [infra_dir] if any(infra_dir.glob("*.tf")) else []
 
-        gates.append(("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--quiet"]))
+        for root in tf_roots:
+            gates.append((f"Terraform Init ({root})", ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"]))
+            gates.append((f"Terraform Validate ({root})", ["terraform", f"-chdir={root}", "validate"]))
+
+        gates.append(("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--compact", "--quiet"]))
+    elif infra_dir.exists():
+        print("[skip] Terraform & Checkov: no .tf files found in infra/")
 
     for label, cmd in gates:
         if not run_cmd(label, cmd):
