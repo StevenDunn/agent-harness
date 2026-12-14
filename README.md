@@ -45,12 +45,13 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 
 ## Bootstrapping a New Project
 
-Install [Copier](https://copier.readthedocs.io/) (`>=9.0.0`), scaffold a new repository from `agent-harness`, and run the local verification gate:
+Install [Copier](https://copier.readthedocs.io/) (`>=9.0.0`), scaffold a new repository from `agent-harness` (instead of GitHub's "Use this template", so template-only files are excluded and `.copier-answers.yml` is generated), push it to GitHub, and run the local verification gate:
 
 ```bash
 copier copy gh:StevenDunn/agent-harness <new-repo-name>
 cd <new-repo-name>
 git init && git add -A && git commit -m "Initial commit from agent-harness"
+gh repo create <new-repo-name> --private --source=. --remote=origin --push
 python3 scripts/verify.py
 ```
 
