@@ -25,8 +25,9 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── docs/
 │   └── adr/
 │       ├── INDEX.md                 # Append-only Architecture Decision Record index
-│       ├── ADR-0001-harness.md
-│       └── ADR-0002-copier-template-sync.md
+│       ├── INDEX.md.jinja           # Renders clean ADR-0001-only INDEX.md for new repos
+│       ├── ADR-0001-harness.md      # Shared baseline ADR copied to downstream repos
+│       └── ADR-0002-copier-template-sync.md  # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
