@@ -25,9 +25,12 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── docs/
 │   └── adr/
 │       ├── INDEX.md                 # Append-only Architecture Decision Record index
-│       └── ADR-0001-harness.md
+│       ├── ADR-0001-harness.md
+│       └── ADR-0002-copier-template-sync.md
 ├── scripts/
 │   └── verify.py                    # Single-command deterministic verification gate
+├── copier.yaml                      # Copier template config (excluded from generated repos)
+├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
 ├── infra/                           # Terraform environments & modules
 └── tests/                           # Automated test suite (pytest)
 ```
@@ -38,16 +41,40 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 * **Plan Before Edit (`specs/`):** Write or update a delta spec in `specs/changes/<slug>.md` with target files, invariants, and teardown/rollback steps before modifying code.
 * **Append-Only Decisions (`docs/adr/`):** Log architectural choices in `docs/adr/INDEX.md` before implementation. Accepted ADRs are immutable; supersede rather than overwrite.
 * **Progressive Disclosure (`skills/`):** Keep domain-specific rules (such as `skills/terraform-guardrails/SKILL.md`) out of the root prompt until a task matches.
-* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, static IAM key creation) pre-execution and run secret scans, ADR checks, `terraform fmt`/`validate`, `checkov`, and `pytest` automatically after edits and in CI.
+* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation) pre-execution and run secret scans, JSON config validation, ADR checks, `terraform fmt`/`validate`, `checkov`, and `pytest` automatically after edits and in CI.
 
 ## Bootstrapping a New Project
 
-Create a new repository from this GitHub template and run the local verification gate:
+Install [Copier](https://copier.readthedocs.io/) (`>=9.0.0`), scaffold a new repository from `agent-harness`, and run the local verification gate:
 
 ```bash
-gh repo create <new-repo-name> --template <your-username>/agent-harness --private --clone
+copier copy gh:StevenDunn/agent-harness <new-repo-name>
 cd <new-repo-name>
+git init && git add -A && git commit -m "Initial commit from agent-harness"
 python3 scripts/verify.py
+```
+
+## Syncing Harness Updates
+
+Copier records the template version and answers in `.copier-answers.yml`. Whenever a new SemVer tag (e.g., `v0.1.0`, `v0.2.0`) is pushed to `agent-harness`, pull harness updates into any downstream repository with a clean working tree:
+
+```bash
+copier check-update
+copier update
+python3 scripts/verify.py
+```
+
+Project-owned files (`README.md`, `docs/adr/INDEX.md`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+
+To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:StevenDunn/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
+
+### Releasing a Harness Version
+
+After merging changes to `main` in `agent-harness`, tag the release so `copier update` resolves it:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 ## Verification Gate

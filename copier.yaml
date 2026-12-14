@@ -1,10 +1,19 @@
 # copier.yaml (placed in the root of agent-harness)
 _min_copier_version: "9.0.0"
 _subdirectory: "."
+_preserve_symlinks: true
 _exclude:
   - "copier.yaml"
   - ".git"
+  - "__pycache__"
+  - "*.py[co]"
+  - ".DS_Store"
   - ".github/workflows/template-test.yml"
+  - "/specs/changes/"
+  - "{% if not include_terraform %}/skills/terraform-guardrails/{% endif %}"
+_skip_if_exists:
+  - "README.md"
+  - "docs/adr/INDEX.md"
 
 project_name:
   type: str
