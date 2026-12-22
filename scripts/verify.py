@@ -8,8 +8,10 @@ import sys
 from pathlib import Path
 
 SECRET_PATTERNS = [
-    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}"),
     re.compile(r"(?i)aws_secret_access_key\s*=\s*['\"][^'\"]+['\"]"),
+    re.compile(r"\bghp_[A-Za-z0-9]{36}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
 ]
 
 SKIP_DIRS = {".git", ".terraform", "__pycache__", ".venv"}
@@ -32,7 +34,7 @@ def scan_secrets() -> list[str]:
         for idx, line in enumerate(text.splitlines(), start=1):
             for pat in SECRET_PATTERNS:
                 if pat.search(line):
-                    errors.append(f"{path}:{idx}: potential hardcoded AWS secret")
+                    errors.append(f"{path}:{idx}: potential hardcoded secret")
     return errors
 
 
@@ -94,6 +96,12 @@ def main() -> int:
         for root in tf_roots:
             gates.append((f"Terraform Init ({root})", ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"]))
             gates.append((f"Terraform Validate ({root})", ["terraform", f"-chdir={root}", "validate"]))
+
+        if Path(".tflint.hcl").exists():
+            gates.append(("TFLint Init", ["tflint", "--init"]))
+            gates.append(("TFLint Recursive", ["tflint", "--recursive"]))
+        else:
+            print("[skip] TFLint: no .tflint.hcl found at repo root")
 
         gates.append(("Checkov Policy", ["checkov", "-d", "infra", "--framework", "terraform", "--compact", "--quiet"]))
     elif infra_dir.exists():
