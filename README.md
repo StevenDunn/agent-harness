@@ -17,6 +17,10 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── workflows/
 │       └── verify.yml               # CI enforcement running scripts/verify.py
 ├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
+│   ├── container-supply-chain-guardrails/
+│   │   └── SKILL.md
+│   ├── python-fastapi-guardrails/
+│   │   └── SKILL.md
 │   └── terraform-guardrails/
 │       └── SKILL.md
 ├── specs/
@@ -27,7 +31,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── INDEX.md                 # Append-only Architecture Decision Record index
 │       ├── INDEX.md.jinja           # Renders clean ADR-0001-only INDEX.md for new repos
 │       ├── ADR-0001-harness.md      # Shared baseline ADR copied to downstream repos
-│       └── ADR-0002-copier-template-sync.md  # Template-only ADR (excluded by Copier)
+│       ├── ADR-0002-copier-template-sync.md  # Template-only ADR (excluded by Copier)
+│       └── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
@@ -41,8 +46,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 * **Single Root Contract (`AGENTS.md`):** Shared instructions symlinked to `CLAUDE.md` and `GEMINI.md` so both CLIs follow identical rules without duplicating context.
 * **Plan Before Edit (`specs/`):** Write or update a delta spec in `specs/changes/<slug>.md` with target files, invariants, and teardown/rollback steps before modifying code.
 * **Append-Only Decisions (`docs/adr/`):** Log architectural choices in `docs/adr/INDEX.md` before implementation. Accepted ADRs are immutable; supersede rather than overwrite.
-* **Progressive Disclosure (`skills/`):** Keep domain-specific rules (such as `skills/terraform-guardrails/SKILL.md`) out of the root prompt until a task matches.
-* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation) pre-execution and run secret scans, JSON config validation, ADR checks, `terraform fmt`/`validate`, `checkov`, and `pytest` automatically after edits and in CI.
+* **Progressive Disclosure (`skills/`):** Keep domain-specific rules (`terraform-guardrails`, `python-fastapi-guardrails`, `container-supply-chain-guardrails`) out of the root prompt until a task matches.
+* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation) pre-execution and run secret scans, JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `checkov`, and `pytest` automatically after edits and in CI.
 
 ## Bootstrapping a New Project
 
