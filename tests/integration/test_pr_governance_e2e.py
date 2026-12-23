@@ -157,3 +157,47 @@ def test_pr_governance_e2e_enforces_portability_denylist_env_var(tmp_path: Path)
     assert proc.returncode == 1
     assert "Portability violation (Rule 6)" in proc.stderr
     assert "docs/SECURITY_CONTROLS.md:1" in proc.stderr
+
+
+def test_pr_governance_e2e_phase1_fails_without_substantive_motivation(tmp_path: Path) -> None:
+    missing_body = "- [x] **Phase 1 — Preamble:** spec\n"
+    proc_missing = _run_governance(
+        tmp_path,
+        body=missing_body,
+        changed_files=["specs/changes/feature.md"],
+    )
+    assert proc_missing.returncode == 1
+    assert "## Why / Motivation" in proc_missing.stderr
+
+    placeholder_body = (
+        "## Why / Motivation\n"
+        "<!-- Required for Phase 1 PRs -->\n"
+        "- `specs/changes/feature.md`\n"
+        "## Slice Phase\n"
+        "- [x] **Phase 1 — Preamble:** spec\n"
+    )
+    proc_placeholder = _run_governance(
+        tmp_path,
+        body=placeholder_body,
+        changed_files=["specs/changes/feature.md"],
+    )
+    assert proc_placeholder.returncode == 1
+    assert "substantive human-readable prose" in proc_placeholder.stderr
+
+
+def test_pr_governance_e2e_phase1_passes_with_human_readable_motivation(tmp_path: Path) -> None:
+    valid_body = (
+        "## Why / Motivation\n"
+        "Reviewers need immediate clarity on why a vertical slice is being proposed before reading "
+        "raw spec files. This change codifies human-readable context and goals in every Phase 1 PR.\n\n"
+        "## Slice Phase\n"
+        "- [x] **Phase 1 — Preamble:** spec\n"
+    )
+    proc = _run_governance(
+        tmp_path,
+        body=valid_body,
+        changed_files=["specs/changes/feature.md", "docs/adr/INDEX.md"],
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "Validated Phase 1 Why / Motivation prose" in proc.stdout
+    assert "[PASS] PR governance checks succeeded." in proc.stdout
