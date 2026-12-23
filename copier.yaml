@@ -10,6 +10,8 @@ _exclude:
   - ".DS_Store"
   - ".github/workflows/template-test.yml"
   - "/specs/changes/"
+  - "/specs/capabilities/"
+  - "/tests/"
   - "/docs/adr/ADR-*.md"
   - "!/docs/adr/ADR-0001-harness.md"
   - "{% if not include_terraform %}/skills/terraform-guardrails/{% endif %}"

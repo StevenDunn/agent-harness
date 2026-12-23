@@ -1,0 +1,172 @@
+"""Unit tests for the root engineering contract, PR template, Copier config, and verify.py helpers."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_verify_module():
+    spec = importlib.util.spec_from_file_location("verify", REPO_ROOT / "scripts" / "verify.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_agents_contract_rules_and_symlinks() -> None:
+    agents_path = REPO_ROOT / "AGENTS.md"
+    assert agents_path.is_file()
+    text = agents_path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert len(lines) < 150, f"AGENTS.md exceeds 150-line budget ({len(lines)} lines)"
+
+    for expected in (
+        "1. **Plan Before Edit:**",
+        "2. **Spec & ADR Discipline:**",
+        "3. **Fail-Closed Verification:**",
+        "4. **Least Privilege, Tagging & Safety:**",
+        "5. **Draft Pull Requests:**",
+        "6. **Portability & No Hardcoded Personal Identity:**",
+        "7. **Vertical Slices Only:**",
+        "8. **Phased, Gated PR Cadence:**",
+        "PR 1 — Preamble:",
+        "PR 2 — Implementation + Unit Tests:",
+        "PR 3 — Higher-Scope Tests:",
+        "PR 4 — Contracts & Living Baseline:",
+    ):
+        assert expected in text, f"Missing expected contract section: {expected}"
+
+    for link_name in ("CLAUDE.md", "GEMINI.md"):
+        link_path = REPO_ROOT / link_name
+        assert link_path.is_symlink(), f"{link_name} must be a symlink"
+        assert link_path.readlink() == Path("AGENTS.md")
+
+
+def test_pr_template_declares_all_four_phases() -> None:
+    template_path = REPO_ROOT / ".github" / "pull_request_template.md"
+    assert template_path.is_file()
+    text = template_path.read_text(encoding="utf-8")
+
+    for required in (
+        "Gating PR",
+        "Phase 1 — Preamble:",
+        "Phase 2 — Implementation + Unit Tests:",
+        "Phase 3 — Higher-Scope Tests:",
+        "Phase 4 — Contracts & Living Baseline:",
+        "python3 scripts/verify.py",
+    ):
+        assert required in text, f"PR template missing: {required}"
+
+
+def test_agent_hooks_json_and_command_parity() -> None:
+    gemini = json.loads((REPO_ROOT / ".gemini" / "hooks.json").read_text(encoding="utf-8"))
+    claude = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+    gemini_cmd = gemini["hooks"]["PreToolUse"][0]["command"]
+    claude_cmd = claude["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+
+    blocked_commands = [
+        "terraform apply -auto-approve",
+        "terraform destroy -auto-approve",
+        "rm -rf /",
+        "aws iam create-access-key",
+        "aws organizations close-account",
+    ]
+    for cmd in blocked_commands:
+        assert cmd in gemini_cmd, f"Missing blocked command in .gemini/hooks.json: {cmd}"
+        assert cmd in claude_cmd, f"Missing blocked command in .claude/settings.json: {cmd}"
+
+
+def test_copier_configuration_exclusions_and_templates() -> None:
+    copier_text = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
+    for expected in (
+        "_preserve_symlinks: true",
+        '"copier.yaml"',
+        '"/specs/changes/"',
+        '"/specs/capabilities/"',
+        '"/tests/"',
+        '"/docs/adr/ADR-*.md"',
+        '"!/docs/adr/ADR-0001-harness.md"',
+        '"README.md"',
+        '"docs/adr/INDEX.md"',
+    ):
+        assert expected in copier_text, f"copier.yaml missing setting: {expected}"
+
+    answers_tpl = REPO_ROOT / "{{_copier_conf.answers_file}}.jinja"
+    assert answers_tpl.is_file()
+    assert "{{ _copier_answers|to_nice_yaml -}}" in answers_tpl.read_text(encoding="utf-8")
+
+    adr_index_tpl = REPO_ROOT / "docs" / "adr" / "INDEX.md.jinja"
+    assert adr_index_tpl.is_file()
+    adr_index_text = adr_index_tpl.read_text(encoding="utf-8")
+    assert "ADR-0001-harness.md" in adr_index_text
+    assert "ADR-0002" not in adr_index_text
+    assert "ADR-0004" not in adr_index_text
+
+
+def test_scan_secrets_detects_synthetic_tokens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    verify = _load_verify_module()
+    monkeypatch.chdir(tmp_path)
+
+    (tmp_path / "clean.txt").write_text("safe configuration\n", encoding="utf-8")
+    assert verify.scan_secrets() == []
+
+    synthetic_aws_key = "AKIA" + "0123456789ABCDEF"
+    synthetic_gh_pat = "ghp_" + "a" * 36
+    (tmp_path / "leak.env").write_text(f"KEY={synthetic_aws_key}\nTOKEN={synthetic_gh_pat}\n", encoding="utf-8")
+
+    hits = verify.scan_secrets()
+    assert len(hits) == 2
+
+
+def test_validate_json_configs_checks_syntax(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    verify = _load_verify_module()
+    monkeypatch.chdir(tmp_path)
+
+    # Missing config files are skipped cleanly
+    assert verify.validate_json_configs() == []
+
+    (tmp_path / ".gemini").mkdir()
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".gemini" / "hooks.json").write_text('{"hooks": {}}\n', encoding="utf-8")
+    (tmp_path / ".claude" / "settings.json").write_text('{"hooks": {}}\n', encoding="utf-8")
+    assert verify.validate_json_configs() == []
+
+    (tmp_path / ".gemini" / "hooks.json").write_text("i{}\n", encoding="utf-8")
+    errors = verify.validate_json_configs()
+    assert len(errors) == 1
+    assert ".gemini/hooks.json" in errors[0]
+
+
+def test_validate_dockerfile_enforces_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    verify = _load_verify_module()
+    monkeypatch.chdir(tmp_path)
+
+    # No Dockerfile -> no errors
+    assert verify.validate_dockerfile() == []
+
+    # Missing .dockerignore and missing USER -> fails closed
+    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\nCMD [\"python\"]\n", encoding="utf-8")
+    errors = verify.validate_dockerfile()
+    assert any(".dockerignore" in err for err in errors)
+    assert any("non-root USER" in err for err in errors)
+
+    # Explicit root user -> fails closed
+    (tmp_path / ".dockerignore").write_text(".git\n", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\nUSER root\n", encoding="utf-8")
+    errors = verify.validate_dockerfile()
+    assert any("must not run as root" in err for err in errors)
+
+    # Multi-stage Dockerfile with non-root final stage -> passes
+    (tmp_path / "Dockerfile").write_text(
+        "FROM python:3.12-slim AS builder\nUSER root\n"
+        "FROM gcr.io/distroless/python3-debian12\nUSER 65532:65532\n",
+        encoding="utf-8",
+    )
+    assert verify.validate_dockerfile() == []

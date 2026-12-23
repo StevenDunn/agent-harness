@@ -7,6 +7,12 @@
 4. **Least Privilege, Tagging & Safety:** Never hardcode AWS credentials, account IDs, or long-lived IAM keys. Use OIDC federation, least-privilege IAM policies, and standard provider `default_tags` (`Project`, `Environment`, `ManagedBy`, `Owner`).
 5. **Draft Pull Requests:** Open all pull requests as drafts (`--draft`) by default unless explicitly asked to mark them ready for review.
 6. **Portability & No Hardcoded Personal Identity:** Always assume this repository can be forked or deployed by someone else. Never hardcode personal usernames, GitHub org/repo IDs, or owner defaults into committed code, workflows, or Terraform variable defaults; use dynamic context (`${GITHUB_REPOSITORY}`), generic defaults (`"platform-engineering"`, `""`), and gitignored `terraform.tfvars` / GitHub Environment variables.
+7. **Vertical Slices Only:** Always build in vertical slices that each deliver a single deployable feature. Exceptions (e.g., cross-cutting refactors or multi-feature batches) are permitted only when brought to the user's attention and explicitly approved beforehand.
+8. **Phased, Gated PR Cadence:** Deliver every vertical slice as four sequential, approval-gated draft PRs (never bundle phases into one PR):
+   - **PR 1 — Preamble:** Spec change plan (`specs/changes/<slug>.md`), ADRs (`docs/adr/`), and design preamble; approval gates PR 2.
+   - **PR 2 — Implementation + Unit Tests:** Feature implementation together with its unit and file-/function-level tests in the same PR; gated on PR 1 approval, and its approval gates PR 3.
+   - **PR 3 — Higher-Scope Tests:** Integration, E2E, and cross-component verification tests in their own PR; gated on PR 2 approval, and its approval gates PR 4 (if N/A for a slice, state why in PR 1 for explicit approval).
+   - **PR 4 — Contracts & Living Baseline:** Living capability baselines (`specs/capabilities/`), contract/control artifacts, and operator docs; always required and gated on approval of PRs 1–3.
 
 ## Commands
 - Verify all gates: `python3 scripts/verify.py`
