@@ -88,6 +88,11 @@ def test_agent_hooks_json_and_command_parity() -> None:
     assert gemini_cmd == "python3 scripts/check_command.py --gemini"
     assert claude_cmd == "python3 scripts/check_command.py --claude"
 
+    gemini_post = gemini["hooks"]["PostToolUse"][0]["command"]
+    claude_post = claude["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+    assert gemini_post == "python3 scripts/verify.py --scope hook"
+    assert claude_post == "python3 scripts/verify.py --scope hook"
+
     deny_rules = claude["permissions"]["deny"]
     for prefix in (
         "Bash(terraform apply -auto-approve*)",
@@ -249,6 +254,7 @@ def test_gitleaks_gate_and_ci_installation() -> None:
 def test_parse_args_scope_modes() -> None:
     verify = _load_verify_module()
     assert verify.parse_args([]).scope == "unit"
+    assert verify.parse_args(["--scope", "hook"]).scope == "hook"
     assert verify.parse_args(["--scope", "unit"]).scope == "unit"
     assert verify.parse_args(["--scope", "integration"]).scope == "integration"
     assert verify.parse_args(["--scope", "all"]).scope == "all"

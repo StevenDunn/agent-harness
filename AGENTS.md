@@ -15,6 +15,7 @@
    - **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts (OpenAPI/JSON schemas, `*.tfvars.example`, `.env.example`, `docs/runbooks/`), and `README.md` updates; always required and gated on approval of PRs 1–3.
 
 ## Commands
+- Verify fast PostToolUse hook gates (sub-second): `python3 scripts/verify.py --scope hook`
 - Verify file/function-scoped gates (default): `python3 scripts/verify.py`
 - Verify decoupled higher-scope suites (`tests/integration/`, `tests/e2e/`, `tests/security/`): `python3 scripts/verify.py --scope integration`
 - Verify all gates and higher-scope suites: `python3 scripts/verify.py --scope all`

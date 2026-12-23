@@ -39,10 +39,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Deterministic fail-closed verification gate.")
     parser.add_argument(
         "--scope",
-        choices=("unit", "integration", "all"),
+        choices=("hook", "unit", "integration", "all"),
         default="unit",
         help=(
-            "Test execution scope: 'unit' (default, file/function-scoped gates only), "
+            "Test execution scope: 'hook' (sub-second PostToolUse checks only), "
+            "'unit' (default, file/function-scoped gates), "
             "'integration' (decoupled integration/e2e/security suites only), or 'all'."
         ),
     )
@@ -221,6 +222,23 @@ def main(argv: list[str] | None = None) -> int:
     gates: list[tuple[str, list[str]]] = [
         ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
     ]
+
+    if args.scope == "hook":
+        infra_dir = Path("infra")
+        if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
+            if shutil.which("terraform"):
+                gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
+            else:
+                print("[skip] Terraform Format: terraform binary not found on PATH")
+        print(
+            "[skip] Heavyweight gates (Gitleaks, Pytest, Semgrep, Trivy, Terraform Init/Validate, "
+            "TFLint, Checkov): deferred in --scope hook (run python3 scripts/verify.py before commit/push)"
+        )
+        rc = run_gates(gates)
+        if rc != 0:
+            return rc
+        print("[PASS] All deterministic gates succeeded.")
+        return 0
 
     if shutil.which("gitleaks"):
         gates.append(
