@@ -61,6 +61,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".github/pull_request_template.md",
         ".github/workflows/verify.yml",
         ".github/workflows/higher-scope-tests.yml",
+        "scripts/check_command.py",
         "scripts/verify.py",
         "docs/adr/ADR-0001-harness.md",
         "skills/terraform-guardrails/SKILL.md",
