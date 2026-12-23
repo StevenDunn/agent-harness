@@ -28,7 +28,7 @@
 
 ### 4. Deterministic Verification Gate (`scripts/verify.py` & CI Workflows)
 - Executes fail-closed checks cheapest-first with `--scope {unit,integration,all}` (default `unit`):
-  - `--scope unit` (always-on in `PostToolUse` hooks and `.github/workflows/verify.yml`): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `ghp_*`, `github_pat_*`), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`), Dockerfile hardening validation (`.dockerignore` presence, non-root final `USER`), ADR index presence (`docs/adr/INDEX.md`), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform format / per-env `init -backend=false` + `validate` / optional TFLint / Checkov.
+  - `--scope unit` (always-on in `PostToolUse` hooks and `.github/workflows/verify.yml`): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `ghp_*`, `github_pat_*`), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`), Dockerfile hardening validation (`.dockerignore` presence, non-root final `USER`), ADR index presence (`docs/adr/INDEX.md`), Gitleaks secret scan (`gitleaks dir --no-banner --redact --exit-code 1 .`, pinned `v8.30.1` in CI, graceful `[skip]` when absent locally), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform format / per-env `init -backend=false` + `validate` / optional TFLint / Checkov.
   - `--scope integration` (dedicated `.github/workflows/higher-scope-tests.yml` with independently tunable triggers/schedule): runs only decoupled `pytest` suites under `tests/integration/`, `tests/e2e/`, and `tests/security/`.
   - `--scope all`: runs both `--scope unit` deterministic gates and decoupled higher-scope suites.
 - Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`.
@@ -46,9 +46,9 @@
 - Smoke-tested on every PR and push to `main` via `.github/workflows/template-test.yml` (template-only, excluded from downstream repos).
 
 ### 7. Verification Inventory (Template Self-Tests)
-- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (12 tests covering contract rules, symlinks, PR template, hook parity, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, `--scope` parsing/discovery, and `verify.py` helpers).
+- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (13 tests covering contract rules, symlinks, PR template, hook parity, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, Gitleaks gate/CI pin, `--scope` parsing/discovery, and `verify.py` helpers).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
-  - `tests/integration/test_verify_e2e.py` (18 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all` and both `PreToolUse` hooks end-to-end).
+  - `tests/integration/test_verify_e2e.py` (20 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all`, Gitleaks invocation/skip, and both `PreToolUse` hooks end-to-end).
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
 
 ## Related Decisions
