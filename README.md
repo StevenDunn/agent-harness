@@ -61,7 +61,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
   4. **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts, and `README.md` *(always required; gated on PRs 1–3)*.
 * **Append-Only Decisions (`docs/adr/`):** Log architectural choices in `docs/adr/INDEX.md` before implementation. Accepted ADRs are immutable; supersede rather than overwrite.
 * **Progressive Disclosure (`skills/`):** Keep domain-specific rules (`terraform-guardrails`, `python-fastapi-guardrails`, `container-supply-chain-guardrails`) out of the root prompt until a task matches.
-* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation, AWS org account closure) pre-execution and run secret scans, JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `tflint`, `checkov`, and `pytest` automatically after edits and in CI.
+* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation, AWS org account closure) pre-execution and run secret scans (built-in regex + Gitleaks), JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `tflint`, `checkov`, and `pytest` automatically after edits and in CI.
 
 ## Bootstrapping a New Project
 

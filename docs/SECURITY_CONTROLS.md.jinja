@@ -6,7 +6,7 @@ Living register of security controls implemented in `{{ project_name }}`. Update
 
 | Control ID | Domain | Control Description | Enforcement Mechanism | Verification |
 | :--- | :--- | :--- | :--- | :--- |
-| `BASE-01` | Secrets Hygiene | Block hardcoded AWS keys (`AKIA*`, `ASIA*`), `aws_secret_access_key`, and GitHub PATs (`ghp_*`, `github_pat_*`). | `scripts/verify.py` + `.github/workflows/verify.yml` | Local hook + CI `verify` |
+| `BASE-01` | Secrets Hygiene | Block hardcoded AWS keys (`AKIA*`, `ASIA*`), `aws_secret_access_key`, GitHub PATs, PEM private keys, SaaS tokens, and high-entropy secrets (redacted in logs); gitignore `.env*`, `*.tfvars`, and `*.tfstate*`. | `scripts/verify.py` (`scan_secrets` + `gitleaks`) + `.gitignore` + `.github/workflows/verify.yml` | Local hook + CI `verify` |
 | `BASE-02` | Destructive Action Prevention | Block `terraform apply -auto-approve`, `terraform destroy -auto-approve`, `rm -rf /`, `aws iam create-access-key`, and `aws organizations close-account`. | `.gemini/hooks.json`, `.claude/settings.json` | Agent `PreToolUse` hook |
 | `BASE-03` | Approval-Gated Delivery | Require single-feature vertical slices delivered via sequential draft PRs (Preamble → Implementation + File/Function-Scoped Tests → Higher-Scope Tests → Contracts & Living Baseline). | `AGENTS.md` (Rules 5, 7, 8) + `.github/pull_request_template.md` | PR review |
 
