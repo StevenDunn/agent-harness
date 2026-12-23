@@ -19,6 +19,7 @@ _skip_if_exists:
   - "README.md"
   - "docs/adr/INDEX.md"
   - "docs/SECURITY_CONTROLS.md"
+  - ".github/workflows/higher-scope-tests.yml"
 
 project_name:
   type: str

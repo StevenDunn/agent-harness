@@ -99,6 +99,7 @@ def test_copier_configuration_exclusions_and_templates() -> None:
         '"README.md"',
         '"docs/adr/INDEX.md"',
         '"docs/SECURITY_CONTROLS.md"',
+        '".github/workflows/higher-scope-tests.yml"',
     ):
         assert expected in copier_text, f"copier.yaml missing setting: {expected}"
 
@@ -112,6 +113,50 @@ def test_copier_configuration_exclusions_and_templates() -> None:
     assert "ADR-0001-harness.md" in adr_index_text
     assert "ADR-0002" not in adr_index_text
     assert "ADR-0004" not in adr_index_text
+
+
+def test_higher_scope_workflow_invokes_integration_scope() -> None:
+    wf_path = REPO_ROOT / ".github" / "workflows" / "higher-scope-tests.yml"
+    assert wf_path.is_file()
+    text = wf_path.read_text(encoding="utf-8")
+    assert "python3 scripts/verify.py --scope integration" in text
+    assert "contents: read" in text
+
+
+def test_parse_args_scope_modes() -> None:
+    verify = _load_verify_module()
+    assert verify.parse_args([]).scope == "unit"
+    assert verify.parse_args(["--scope", "unit"]).scope == "unit"
+    assert verify.parse_args(["--scope", "integration"]).scope == "integration"
+    assert verify.parse_args(["--scope", "all"]).scope == "all"
+
+
+def test_discover_unit_and_higher_scope_tests(tmp_path: Path) -> None:
+    verify = _load_verify_module()
+    tests_dir = tmp_path / "tests"
+    (tests_dir / "unit").mkdir(parents=True)
+    (tests_dir / "integration").mkdir(parents=True)
+    (tests_dir / "e2e").mkdir(parents=True)
+    (tests_dir / "security").mkdir(parents=True)
+
+    (tests_dir / "test_root.py").write_text("", encoding="utf-8")
+    (tests_dir / "unit" / "helper_test.py").write_text("", encoding="utf-8")
+    (tests_dir / "conftest.py").write_text("", encoding="utf-8")
+    (tests_dir / "integration" / "test_api.py").write_text("", encoding="utf-8")
+    (tests_dir / "e2e" / "helpers.py").write_text("", encoding="utf-8")  # not a test file
+    (tests_dir / "security" / "auth_test.py").write_text("", encoding="utf-8")
+
+    unit_files = verify.discover_unit_tests(tests_dir)
+    assert unit_files == [
+        tests_dir / "test_root.py",
+        tests_dir / "unit" / "helper_test.py",
+    ]
+
+    higher_dirs = verify.discover_higher_scope_dirs(tests_dir)
+    assert higher_dirs == [
+        tests_dir / "integration",
+        tests_dir / "security",
+    ]
 
 
 def test_scan_secrets_detects_synthetic_tokens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
