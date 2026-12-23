@@ -10,3 +10,4 @@
 | [ADR-0006](ADR-0006-pr-governance-ci.md) | Accepted | Automated PR Governance CI Workflow | 2026-12-23 |
 | [ADR-0007](ADR-0007-fleet-copier-sync.md) | Accepted | Central Fleet Copier Sync Orchestrator (Option A — Central Fan-Out) | 2026-12-23 |
 | [ADR-0008](ADR-0008-pinned-toolchain-mise-devcontainer.md) | Accepted | Reproducible Pinned Toolchains (`mise.toml` + `.devcontainer`) | 2026-12-23 |
+| [ADR-0009](ADR-0009-fast-hook-verification-scope.md) | Accepted | Sub-Second `PostToolUse` Hook Verification Scope (`--scope hook`) | 2026-12-23 |
