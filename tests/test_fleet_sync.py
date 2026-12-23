@@ -1,0 +1,91 @@
+"""Unit and contract tests for scripts/fleet_sync.py and .github/workflows/fleet-sync.yml."""
+
+from pathlib import Path
+import sys
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import fleet_sync  # noqa: E402
+
+
+def test_parse_and_select_latest_semver_tag() -> None:
+    assert fleet_sync.parse_semver("v0.3.0") == (0, 3, 0)
+    assert fleet_sync.parse_semver("1.12.4") == (1, 12, 4)
+    assert fleet_sync.parse_semver("v0.3.0-rc1") is None
+    assert fleet_sync.parse_semver("not-a-tag") is None
+
+    assert (
+        fleet_sync.select_latest_semver_tag(["v0.1.0", "v0.10.0", "v0.3.2", "invalid", "v0.2.9"])
+        == "v0.10.0"
+    )
+    assert fleet_sync.select_latest_semver_tag(["release-1", "main"]) is None
+
+
+def test_parse_copier_commit_and_classify_drift() -> None:
+    sample_answers = (
+        "# Changes here will be overwritten by Copier\n"
+        "_commit: v0.3.0\n"
+        "_src_path: gh:example-org/agent-harness\n"
+        "project_name: demo-service\n"
+    )
+    assert fleet_sync.parse_copier_commit(sample_answers) == "v0.3.0"
+    assert fleet_sync.parse_copier_commit('_commit: "v0.4.1" # pinned\n') == "v0.4.1"
+    assert fleet_sync.parse_copier_commit("project_name: demo\n") is None
+
+    assert fleet_sync.classify_drift(None, "v0.4.0") == "untracked"
+    assert fleet_sync.classify_drift("v0.4.0", "v0.4.0") == "up-to-date"
+    assert fleet_sync.classify_drift("v0.5.0", "v0.4.0") == "up-to-date"
+    assert fleet_sync.classify_drift("v0.3.0", "v0.4.0") == "outdated"
+    assert fleet_sync.classify_drift("abc1234", "v0.4.0") == "outdated"
+
+
+def test_render_drift_ledger_and_sync_pr_body() -> None:
+    records = [
+        fleet_sync.DriftRecord(
+            repo="example-org/service-a",
+            pinned="v0.3.0",
+            target="v0.4.0",
+            status="outdated",
+            open_pr="https://github.com/example-org/service-a/pull/12",
+            action="dry-run: would update",
+        ),
+        fleet_sync.DriftRecord(
+            repo="example-org/service-b",
+            pinned="v0.4.0",
+            target="v0.4.0",
+            status="up-to-date",
+        ),
+    ]
+    ledger = fleet_sync.render_drift_ledger(records, "v0.4.0")
+    assert "Fleet Copier Drift Ledger (Target: `v0.4.0`)" in ledger
+    assert "| `example-org/service-a` | `v0.3.0` | `v0.4.0` | `outdated` | [PR](https://github.com/example-org/service-a/pull/12) |" in ledger
+    assert "| `example-org/service-b` | `v0.4.0` | `v0.4.0` | `up-to-date` | — | — |" in ledger
+
+    body = fleet_sync.build_sync_pr_body(
+        target="v0.4.0",
+        pinned="v0.3.0",
+        template_repo="example-org/agent-harness",
+        verify_ok=False,
+        has_conflicts=True,
+    )
+    assert "<!-- rule-7-exception: Automated Copier harness sync to v0.4.0 -->" in body
+    assert "`v0.3.0` -> `v0.4.0`" in body
+    assert "NEEDS ATTENTION" in body
+    assert "<<<<<<<" in body
+
+
+def test_fleet_sync_workflow_and_copier_exclusion_contract() -> None:
+    workflow = (REPO_ROOT / ".github/workflows/fleet-sync.yml").read_text(encoding="utf-8")
+    assert "actions/create-github-app-token@v2" in workflow
+    assert "secrets.FLEET_SYNC_APP_ID" in workflow
+    assert "secrets.FLEET_SYNC_APP_PRIVATE_KEY" in workflow
+    assert "github.repository_owner" in workflow
+    assert "vars.FLEET_SYNC_TOPIC" in workflow
+    assert "scripts/fleet_sync.py" in workflow
+    assert "contents: read" in workflow
+
+    copier = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
+    assert ".github/workflows/fleet-sync.yml" in copier
+    assert "/scripts/fleet_sync.py" in copier
+    assert "/docs/runbooks/fleet-copier-sync.md" in copier

@@ -1,0 +1,114 @@
+name: Fleet Copier Sync
+
+on:
+  push:
+    tags:
+      - "v*"
+  schedule:
+    # Weekly Monday 14:00 UTC drift audit
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Operating mode (drift = read-only ledger, sync = open draft PRs)"
+        type: choice
+        options:
+          - drift
+          - sync
+        default: drift
+      dry_run:
+        description: "Plan sync actions without cloning, pushing, or opening PRs"
+        type: boolean
+        default: true
+      repos:
+        description: "Optional comma-separated owner/repo override (defaults to topic discovery)"
+        type: string
+        default: ""
+      target_version:
+        description: "Optional target SemVer tag override (defaults to latest v* tag)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  fleet-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout template repository (full tags)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Detect GitHub App credentials
+        id: app_creds
+        env:
+          APP_ID: ${{ secrets.FLEET_SYNC_APP_ID }}
+          APP_KEY: ${{ secrets.FLEET_SYNC_APP_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APP_ID" ] && [ -n "$APP_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint scoped GitHub App installation token
+        id: app_token
+        if: steps.app_creds.outputs.configured == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.FLEET_SYNC_APP_ID }}
+          private-key: ${{ secrets.FLEET_SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Install Copier v9
+        run: python3 -m pip install --quiet "copier>=9.0.0,<10.0.0"
+
+      - name: Run fleet drift / sync orchestrator
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
+          APP_CONFIGURED: ${{ steps.app_creds.outputs.configured }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_REPOS: ${{ inputs.repos }}
+          INPUT_TARGET: ${{ inputs.target_version }}
+          FLEET_SYNC_TOPIC: ${{ vars.FLEET_SYNC_TOPIC }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            MODE="${INPUT_MODE:-drift}"
+            DRY_RUN="${INPUT_DRY_RUN:-true}"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            MODE="sync"
+            DRY_RUN="false"
+          else
+            MODE="drift"
+            DRY_RUN="true"
+          fi
+
+          if [ "$MODE" = "sync" ] && [ "$DRY_RUN" != "true" ] && [ "$APP_CONFIGURED" != "true" ]; then
+            echo "::warning::FLEET_SYNC_APP_ID / FLEET_SYNC_APP_PRIVATE_KEY not configured; falling back to read-only drift audit. See docs/runbooks/fleet-copier-sync.md."
+            echo "> **Notice:** GitHub App secrets (`FLEET_SYNC_APP_ID`, `FLEET_SYNC_APP_PRIVATE_KEY`) are not configured; running read-only drift audit instead of live sync. See \`docs/runbooks/fleet-copier-sync.md\`." >> "$GITHUB_STEP_SUMMARY"
+            MODE="drift"
+          fi
+
+          ARGS=(--mode "$MODE" --summary-file "$GITHUB_STEP_SUMMARY")
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ -n "$INPUT_REPOS" ]; then
+            ARGS+=(--repos "$INPUT_REPOS")
+          fi
+          if [ -n "$INPUT_TARGET" ]; then
+            ARGS+=(--target-version "$INPUT_TARGET")
+          fi
+
+          python3 scripts/fleet_sync.py "${ARGS[@]}"
