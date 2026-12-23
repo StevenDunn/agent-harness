@@ -7,3 +7,4 @@
 | [ADR-0003](ADR-0003-python-docker-security-guardrails.md) | Accepted | Python/FastAPI, Container Supply-Chain, Trivy & Semgrep Guardrails | 2026-12-22 |
 | [ADR-0004](ADR-0004-vertical-slices-and-pr-cadence.md) | Accepted | Vertical Slices & Phased, Approval-Gated PR Cadence | 2026-12-23 |
 | [ADR-0005](ADR-0005-decoupled-test-scopes.md) | Accepted | Decoupled Test Scopes in `scripts/verify.py` & Independent CI Cadence | 2026-12-23 |
+| [ADR-0006](ADR-0006-pr-governance-ci.md) | Accepted | Automated PR Governance CI Workflow | 2026-12-23 |
