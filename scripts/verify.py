@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
 SECRET_PATTERNS = [
     re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}"),
@@ -21,6 +22,11 @@ SKIP_DIRS = {".git", ".terraform", "__pycache__", ".venv"}
 JSON_CONFIG_FILES = [
     Path(".gemini/hooks.json"),
     Path(".claude/settings.json"),
+    Path(".devcontainer/devcontainer.json"),
+]
+
+TOML_CONFIG_FILES = [
+    Path("mise.toml"),
 ]
 
 DECOUPLED_TEST_DIRS = ("integration", "e2e", "security")
@@ -105,6 +111,18 @@ def validate_json_configs() -> list[str]:
     return errors
 
 
+def validate_toml_configs() -> list[str]:
+    errors: list[str] = []
+    for path in TOML_CONFIG_FILES:
+        if not path.exists():
+            continue
+        try:
+            tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            errors.append(f"{path}: invalid TOML ({exc})")
+    return errors
+
+
 def validate_dockerfile() -> list[str]:
     dockerfile = Path("Dockerfile")
     if not dockerfile.exists():
@@ -183,6 +201,13 @@ def main(argv: list[str] | None = None) -> int:
     if json_errors:
         print("[FAIL] JSON config validation failed:", file=sys.stderr)
         for err in json_errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    toml_errors = validate_toml_configs()
+    if toml_errors:
+        print("[FAIL] TOML config validation failed:", file=sys.stderr)
+        for err in toml_errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
 

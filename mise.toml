@@ -1,0 +1,21 @@
+# Single source of truth for pinned local and Dev Container toolchains (ADR-0008).
+# Install with: mise install
+
+[tools]
+python = "3.12"
+gitleaks = "8.30.1"
+trivy = "0.77.0"
+terraform = "1.10"
+tflint = "0.55"
+
+[tasks.verify]
+description = "Run default file/function-scoped verification gates"
+run = "python3 scripts/verify.py"
+
+[tasks.verify-integration]
+description = "Run decoupled integration, security, and E2E suites"
+run = "python3 scripts/verify.py --scope integration"
+
+[tasks.verify-all]
+description = "Run all verification gates and higher-scope suites"
+run = "python3 scripts/verify.py --scope all"
