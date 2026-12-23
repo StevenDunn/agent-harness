@@ -1,0 +1,17 @@
+# Security Control Register — {{ project_name }}
+
+Living register of security controls implemented in `{{ project_name }}`. Update this file in **PR 4 (Contracts & Living Baseline)** of every vertical slice that introduces or modifies security boundaries.
+
+## Inherited Harness Controls
+
+| Control ID | Domain | Control Description | Enforcement Mechanism | Verification |
+| :--- | :--- | :--- | :--- | :--- |
+| `BASE-01` | Secrets Hygiene | Block hardcoded AWS keys (`AKIA*`, `ASIA*`), `aws_secret_access_key`, and GitHub PATs (`ghp_*`, `github_pat_*`). | `scripts/verify.py` + `.github/workflows/verify.yml` | Local hook + CI `verify` |
+| `BASE-02` | Destructive Action Prevention | Block `terraform apply -auto-approve`, `terraform destroy -auto-approve`, `rm -rf /`, `aws iam create-access-key`, and `aws organizations close-account`. | `.gemini/hooks.json`, `.claude/settings.json` | Agent `PreToolUse` hook |
+| `BASE-03` | Approval-Gated Delivery | Require single-feature vertical slices delivered via sequential draft PRs (Preamble → Implementation + File/Function-Scoped Tests → Higher-Scope Tests → Contracts & Living Baseline). | `AGENTS.md` (Rules 5, 7, 8) + `.github/pull_request_template.md` | PR review |
+
+## Project-Specific Controls
+
+| Control ID | Slice / ADR | Threat / Requirement | Implementation | Verification |
+| :--- | :--- | :--- | :--- | :--- |
+| _TBD_ | _Add rows as slices ship_ | | | |
