@@ -1,0 +1,159 @@
+"""Higher-scope black-box subprocess E2E tests for scripts/check_pr_governance.py."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+SCRIPT = REPO_ROOT / "scripts" / "check_pr_governance.py"
+
+
+def _make_gh_stub(bin_dir: Path, pr_states: dict[int, str]) -> None:
+    """Create a minimal `gh` stub on PATH returning configured states for `gh pr view <num>`."""
+    mapping_lines = "\n".join(
+        f'  "{num}") echo "{state}"; exit 0 ;;' for num, state in pr_states.items()
+    )
+    stub = bin_dir / "gh"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "view" ]; then\n'
+        '  case "$3" in\n'
+        f"{mapping_lines}\n"
+        '  *) echo "not found" >&2; exit 1 ;;\n'
+        "  esac\n"
+        "fi\n"
+        'echo "unexpected gh args: $*" >&2\n'
+        "exit 2\n",
+        encoding="utf-8",
+    )
+    stub.chmod(stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def _run_governance(
+    tmp_path: Path,
+    body: str,
+    changed_files: list[str],
+    extra_args: list[str] | None = None,
+    env_overrides: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    body_file = tmp_path / "pr_body.md"
+    body_file.write_text(body, encoding="utf-8")
+    files_file = tmp_path / "changed_files.txt"
+    files_file.write_text("\n".join(changed_files) + "\n", encoding="utf-8")
+
+    env = os.environ.copy()
+    env.pop("PORTABILITY_DENYLIST", None)
+    if env_overrides:
+        env.update(env_overrides)
+
+    cmd = [
+        sys.executable,
+        str(SCRIPT),
+        "--body-file",
+        str(body_file),
+        "--files-file",
+        str(files_file),
+        "--repo-root",
+        str(tmp_path),
+    ]
+    if extra_args:
+        cmd.extend(extra_args)
+
+    return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+
+def test_pr_governance_e2e_valid_phase2_with_merged_gating_pr(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _make_gh_stub(bin_dir, {42: "MERGED"})
+
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "feature.py").write_text("print('ok')\n", encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_feature.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+
+    body = (
+        "## Vertical Slice\n"
+        "- **Gating PR (if Phase 2–4):** #42\n"
+        "## Slice Phase\n"
+        "- [x] **Phase 2 — Implementation + File/Function-Scoped Tests:** code + unit tests\n"
+    )
+    proc = _run_governance(
+        tmp_path,
+        body=body,
+        changed_files=["scripts/feature.py", "tests/test_feature.py"],
+        extra_args=["--verify-gating-pr"],
+        env_overrides={"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"},
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "[PASS] PR governance checks succeeded." in proc.stdout
+    assert "Verified gating PR #42 is MERGED" in proc.stdout
+
+
+def test_pr_governance_e2e_fails_closed_when_gating_pr_not_merged(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _make_gh_stub(bin_dir, {42: "OPEN"})
+
+    body = (
+        "- **Gating PR (if Phase 2–4):** #42\n"
+        "- [x] **Phase 3 — Higher-Scope Tests:** integration tests\n"
+    )
+    proc = _run_governance(
+        tmp_path,
+        body=body,
+        changed_files=["tests/integration/test_feature_e2e.py"],
+        extra_args=["--verify-gating-pr"],
+        env_overrides={"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"},
+    )
+    assert proc.returncode == 1
+    assert "Gating PR #42 is not MERGED" in proc.stderr
+
+
+def test_pr_governance_e2e_blocks_bundled_phases_and_path_violations(tmp_path: Path) -> None:
+    bundled_body = (
+        "- **Gating PR (if Phase 2–4):** #10\n"
+        "- [x] **Phase 2 — Implementation:** code\n"
+        "- [x] **Phase 3 — Higher-Scope Tests:** e2e\n"
+    )
+    proc_bundled = _run_governance(
+        tmp_path,
+        body=bundled_body,
+        changed_files=["scripts/foo.py", "tests/integration/test_foo.py"],
+    )
+    assert proc_bundled.returncode == 1
+    assert "selected multiple Slice Phases" in proc_bundled.stderr
+
+    phase1_leak_body = "- [x] **Phase 1 — Preamble:** spec\n"
+    proc_phase1 = _run_governance(
+        tmp_path,
+        body=phase1_leak_body,
+        changed_files=["specs/changes/foo.md", "scripts/foo.py"],
+    )
+    assert proc_phase1.returncode == 1
+    assert "scripts/foo.py" in proc_phase1.stderr
+
+
+def test_pr_governance_e2e_enforces_portability_denylist_env_var(tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "SECURITY_CONTROLS.md").write_text(
+        "Maintainer: ExampleCorpSecretOwner\n", encoding="utf-8"
+    )
+
+    body = (
+        "- **Gating PR (if Phase 2–4):** #10\n"
+        "- [x] **Phase 4 — Contracts & Living Baseline:** docs\n"
+    )
+    proc = _run_governance(
+        tmp_path,
+        body=body,
+        changed_files=["docs/SECURITY_CONTROLS.md"],
+        env_overrides={"PORTABILITY_DENYLIST": "examplecorpsecretowner,other-id"},
+    )
+    assert proc.returncode == 1
+    assert "Portability violation (Rule 6)" in proc.stderr
+    assert "docs/SECURITY_CONTROLS.md:1" in proc.stderr
