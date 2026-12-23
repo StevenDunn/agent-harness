@@ -163,6 +163,19 @@ def test_higher_scope_workflow_invokes_integration_scope() -> None:
     assert "contents: read" in text
 
 
+def test_template_test_workflow_contract() -> None:
+    wf_path = REPO_ROOT / ".github" / "workflows" / "template-test.yml"
+    assert wf_path.is_file()
+    text = wf_path.read_text(encoding="utf-8")
+    assert "contents: read" in text
+    assert "fetch-depth: 0" in text
+    assert "copier>=9.0.0" in text
+    assert "test_copier_template_e2e.py" in text
+
+    copier_text = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
+    assert '".github/workflows/template-test.yml"' in copier_text
+
+
 def test_parse_args_scope_modes() -> None:
     verify = _load_verify_module()
     assert verify.parse_args([]).scope == "unit"

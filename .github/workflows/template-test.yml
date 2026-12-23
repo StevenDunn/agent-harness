@@ -1,0 +1,38 @@
+name: Copier Template Smoke Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  template-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Copier and Pytest
+        run: python3 -m pip install --quiet "copier>=9.0.0" pytest
+
+      - name: Verify Copier installation
+        run: copier --version
+
+      - name: Run Copier E2E smoke suite
+        run: |
+          if [ -f "tests/integration/test_copier_template_e2e.py" ]; then
+            pytest -v tests/integration/test_copier_template_e2e.py
+          else
+            echo "[skip] tests/integration/test_copier_template_e2e.py not yet added (Phase 3)"
+          fi
