@@ -68,5 +68,8 @@ jobs:
             | tar -xz -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
 
+      - name: Install Ruff
+        run: python3 -m pip install --quiet ruff==0.17.8
+
       - name: Run fail-closed verification gate
         run: python3 scripts/verify.py

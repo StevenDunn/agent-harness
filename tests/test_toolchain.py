@@ -27,15 +27,19 @@ def test_mise_toml_is_valid_and_matches_ci_versions() -> None:
     verify_wf = (REPO_ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
     gitleaks_match = re.search(r"gitleaks/releases/download/v([0-9]+\.[0-9]+\.[0-9]+)/", verify_wf)
     trivy_match = re.search(r"trivy/releases/download/v([0-9]+\.[0-9]+\.[0-9]+)/", verify_wf)
+    ruff_match = re.search(r"ruff==([0-9]+\.[0-9]+\.[0-9]+)", verify_wf)
     assert gitleaks_match is not None
     assert trivy_match is not None
+    assert ruff_match is not None
 
     assert tools.get("gitleaks") == gitleaks_match.group(1)
     assert tools.get("trivy") == trivy_match.group(1)
+    assert tools.get("ruff") == ruff_match.group(1)
 
     mise_jinja = (REPO_ROOT / "mise.toml.jinja").read_text(encoding="utf-8")
     assert f'gitleaks = "{gitleaks_match.group(1)}"' in mise_jinja
     assert f'trivy = "{trivy_match.group(1)}"' in mise_jinja
+    assert f'ruff = "{ruff_match.group(1)}"' in mise_jinja
     assert "{%- if include_terraform %}" in mise_jinja
 
     tasks = data.get("tasks", {})
@@ -43,6 +47,18 @@ def test_mise_toml_is_valid_and_matches_ci_versions() -> None:
     assert tasks["verify"]["run"] == "python3 scripts/verify.py"
     assert tasks["verify-integration"]["run"] == "python3 scripts/verify.py --scope integration"
     assert tasks["verify-all"]["run"] == "python3 scripts/verify.py --scope all"
+
+
+def test_ruff_toml_is_valid_and_protected_by_copier() -> None:
+    ruff_cfg = tomllib.loads((REPO_ROOT / "ruff.toml").read_text(encoding="utf-8"))
+    assert ruff_cfg["target-version"] == "py312"
+    selected = set(ruff_cfg["lint"]["select"])
+    assert {"E", "F", "W", "UP", "B"}.issubset(selected)
+
+    verify_text = (REPO_ROOT / "scripts" / "verify.py").read_text(encoding="utf-8")
+    assert 'Path("ruff.toml")' in verify_text
+    assert '"Ruff Python Lint"' in verify_text
+    assert 'shutil.which("ruff")' in verify_text
 
 
 def test_devcontainer_json_is_strict_json_non_root_and_delegates_to_mise() -> None:
@@ -70,6 +86,7 @@ def test_copier_protects_mise_and_devcontainer_with_skip_if_exists() -> None:
     copier = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert '  - "mise.toml"' in copier
     assert '  - ".devcontainer/devcontainer.json"' in copier
+    assert '  - "ruff.toml"' in copier
 
 
 def test_verify_validates_toml_and_devcontainer_json_fail_closed(

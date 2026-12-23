@@ -1,0 +1,7 @@
+# Starter Ruff lint configuration (protected by Copier _skip_if_exists).
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "UP", "B"]
+ignore = ["E501"]

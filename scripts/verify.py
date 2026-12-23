@@ -27,6 +27,7 @@ JSON_CONFIG_FILES = [
 
 TOML_CONFIG_FILES = [
     Path("mise.toml"),
+    Path("ruff.toml"),
 ]
 
 DECOUPLED_TEST_DIRS = ("integration", "e2e", "security")
@@ -48,6 +49,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     return parser.parse_args(argv)
+
+
+def has_python_files() -> bool:
+    for path in Path(".").rglob("*.py"):
+        if not any(part in SKIP_DIRS for part in path.parts) and path.is_file():
+            return True
+    return False
 
 
 def is_test_file(path: Path) -> bool:
@@ -222,6 +230,12 @@ def main(argv: list[str] | None = None) -> int:
     gates: list[tuple[str, list[str]]] = [
         ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
     ]
+
+    if has_python_files():
+        if shutil.which("ruff"):
+            gates.append(("Ruff Python Lint", ["ruff", "check", "."]))
+        else:
+            print("[skip] Ruff Python Lint: ruff binary not found on PATH (enforced in CI)")
 
     if args.scope == "hook":
         infra_dir = Path("infra")

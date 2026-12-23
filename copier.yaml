@@ -26,6 +26,7 @@ _skip_if_exists:
   - ".github/workflows/higher-scope-tests.yml"
   - "mise.toml"
   - ".devcontainer/devcontainer.json"
+  - "ruff.toml"
 
 project_name:
   type: str
