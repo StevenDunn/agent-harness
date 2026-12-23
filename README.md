@@ -51,7 +51,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
 │       ├── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
 │       ├── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
-│       └── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
+│       ├── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
+│       └── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
@@ -123,6 +124,7 @@ git push origin v0.4.0
 
 ```bash
 mise install          # Install pinned python, gitleaks, trivy (and terraform/tflint when enabled)
+mise run verify-hook  # Run sub-second PostToolUse hook gates
 mise run verify       # Run default file/function-scoped verification gates
 mise run verify-all   # Run all verification gates and higher-scope suites
 ```
@@ -131,10 +133,11 @@ For zero-setup containerized environments (VS Code Dev Containers or GitHub Code
 
 ## Verification Gate
 
-`scripts/verify.py` executes cheapest-first and separates file-/function-scoped checks from higher-scope test suites (`tests/integration/`, `tests/e2e/`, `tests/security/`):
+`scripts/verify.py` executes cheapest-first and separates sub-second `PostToolUse` checks, file-/function-scoped checks, and higher-scope test suites (`tests/integration/`, `tests/e2e/`, `tests/security/`):
 
 ```bash
-python3 scripts/verify.py                      # Default (--scope unit): fast file/function-scoped gates
+python3 scripts/verify.py --scope hook         # Sub-second PostToolUse hook checks only
+python3 scripts/verify.py                      # Default (--scope unit): full file/function-scoped gates
 python3 scripts/verify.py --scope integration  # Decoupled integration/e2e/security suites only
 python3 scripts/verify.py --scope all          # Everything
 ```

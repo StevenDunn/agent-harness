@@ -25,11 +25,12 @@
 ### 3. Pre/Post-Tool Guardrail Hooks
 - `.gemini/hooks.json` (`agy` / Gemini CLI) and `.claude/settings.json` (Claude Code) delegate `PreToolUse` shell checks to a single shared regex guardrail (`scripts/check_command.py --gemini|--claude`), alongside `.claude/settings.json` `permissions.deny`:
   - **PreToolUse:** Exit code `2` blocking flag-reordered Terraform/OpenTofu auto-approve (`apply`/`destroy`), `TF_CLI_ARGS*=-auto-approve`, root filesystem deletion (`rm -rf /`, `rm -fr /`, `rm -rf /*`), `aws ... iam create-access-key`, and `aws ... organizations close-account` while permitting safe paths like `rm -rf /tmp/scratch`.
-  - **PostToolUse:** Runs `python3 scripts/verify.py` automatically after file writes/edits.
+  - **PostToolUse:** Runs `python3 scripts/verify.py --scope hook` automatically after file writes/edits for sub-second feedback without stalling on heavyweight scanners.
 
 ### 4. Deterministic Verification Gate (`scripts/verify.py` & CI Workflows)
-- Executes fail-closed checks cheapest-first with `--scope {unit,integration,all}` (default `unit`):
-  - `--scope unit` (always-on in `PostToolUse` hooks and `.github/workflows/verify.yml`): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `ghp_*`, `github_pat_*`), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`, `.devcontainer/devcontainer.json`), TOML syntax validation (`mise.toml` via Python 3.12 stdlib `tomllib`), Dockerfile hardening validation (`.dockerignore` presence, non-root final `USER`), ADR index presence (`docs/adr/INDEX.md`), Gitleaks secret scan (`gitleaks dir --no-banner --redact --exit-code 1 .`, pinned `v8.30.1` in CI, graceful `[skip]` when absent locally), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform format / per-env `init -backend=false` + `validate` / optional TFLint / Checkov.
+- Executes fail-closed checks cheapest-first with `--scope {hook,unit,integration,all}` (default `unit`):
+  - `--scope hook` (sub-second `PostToolUse` hook tier): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `ghp_*`, `github_pat_*`), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`, `.devcontainer/devcontainer.json`), TOML syntax validation (`mise.toml`), Dockerfile hardening validation (`.dockerignore` presence, non-root final `USER`), ADR index presence (`docs/adr/INDEX.md`), and fast `terraform fmt -check` (when `infra/*.tf` and `terraform` exist), explicitly deferring heavyweight scanners and test runners to `--scope unit`.
+  - `--scope unit` (default before commit/push and always-on in `.github/workflows/verify.yml`): all `--scope hook` checks plus Gitleaks secret scan (`gitleaks dir --no-banner --redact --exit-code 1 .`, pinned `v8.30.1` in CI, graceful `[skip]` when absent locally), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform format / per-env `init -backend=false` + `validate` / optional TFLint / Checkov.
   - `--scope integration` (dedicated `.github/workflows/higher-scope-tests.yml` with independently tunable triggers/schedule): runs only decoupled `pytest` suites under `tests/integration/`, `tests/e2e/`, and `tests/security/`.
   - `--scope all`: runs both `--scope unit` deterministic gates and decoupled higher-scope suites.
 - Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`.
@@ -52,7 +53,7 @@
 - Authenticates cross-repo updates via a scoped GitHub App token (`actions/create-github-app-token@v2` with `FLEET_SYNC_APP_ID` / `FLEET_SYNC_APP_PRIVATE_KEY`, never a personal PAT), discovers opted-in repos via dynamic `${{ github.repository_owner }}` + `vars.FLEET_SYNC_TOPIC` (default `agent-harness`), publishes a Markdown drift ledger to `$GITHUB_STEP_SUMMARY`, and opens `--draft` update PRs compatible with downstream `.github/workflows/pr-governance.yml`.
 
 ### 8. Reproducible Pinned Toolchains (`mise.toml` & `.devcontainer/devcontainer.json`)
-- `mise.toml` (and Copier sibling `mise.toml.jinja`) acts as the single source of truth for pinned local and container tool versions (`python = "3.12"`, `gitleaks = "8.30.1"`, `trivy = "0.77.0"`, conditional `terraform = "1.10"` & `tflint = "0.55"`) kept in verified lockstep with `.github/workflows/verify.yml`, plus `[tasks]` shortcuts (`verify`, `verify-integration`, `verify-all`).
+- `mise.toml` (and Copier sibling `mise.toml.jinja`) acts as the single source of truth for pinned local and container tool versions (`python = "3.12"`, `gitleaks = "8.30.1"`, `trivy = "0.77.0"`, conditional `terraform = "1.10"` & `tflint = "0.55"`) kept in verified lockstep with `.github/workflows/verify.yml`, plus `[tasks]` shortcuts (`verify-hook`, `verify`, `verify-integration`, `verify-all`).
 - `.devcontainer/devcontainer.json` (and Copier sibling `.devcontainer/devcontainer.json.jinja`) provides a strict-JSON Ubuntu 24.04 Dev Container running as non-root `vscode` with `github-cli` and `mise` features and `postCreateCommand` delegating to `mise trust && mise install`.
 
 ### 9. Verification Inventory (Template Self-Tests)
@@ -62,7 +63,7 @@
   - `tests/test_fleet_sync.py` (4 tests covering SemVer tag selection, `.copier-answers.yml` parsing, drift classification, Markdown ledger & draft PR body generation, `.github/workflows/fleet-sync.yml` contract, and `copier.yaml` exclusions).
   - `tests/test_toolchain.py` (4 tests covering `mise.toml` / `mise.toml.jinja` CI version lockstep, strict-JSON non-root `.devcontainer/devcontainer.json`, Copier `_skip_if_exists` protection, and `scripts/verify.py` TOML/JSON fail-closed validation).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
-  - `tests/integration/test_verify_e2e.py` (31 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all`, Gitleaks invocation/skip, `mise.toml`/`.devcontainer/devcontainer.json` syntax gates, and regex `PreToolUse` hooks end-to-end).
+  - `tests/integration/test_verify_e2e.py` (33 black-box subprocess tests validating `scripts/verify.py` across `--scope hook|unit|integration|all`, Gitleaks invocation/skip, `mise.toml`/`.devcontainer/devcontainer.json` syntax gates, and regex `PreToolUse` hooks end-to-end).
   - `tests/integration/test_pr_governance_e2e.py` (6 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, Phase 1 `## Why / Motivation` prose rules, changed-file lists, mocked `gh` CLI gating-PR checks, and `PORTABILITY_DENYLIST`).
   - `tests/integration/test_fleet_sync_e2e.py` (2 black-box subprocess tests validating `scripts/fleet_sync.py` in `--mode drift` and `--mode sync --dry-run` against mocked `gh` CLI stubs).
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
@@ -76,3 +77,4 @@
 - `docs/adr/ADR-0006-pr-governance-ci.md`
 - `docs/adr/ADR-0007-fleet-copier-sync.md`
 - `docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md`
+- `docs/adr/ADR-0009-fast-hook-verification-scope.md`
