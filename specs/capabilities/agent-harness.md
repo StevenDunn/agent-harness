@@ -26,16 +26,11 @@
   - **PreToolUse:** Exit code `2` blocking `terraform apply -auto-approve`, `terraform destroy -auto-approve`, `rm -rf /`, `aws iam create-access-key`, and `aws organizations close-account`.
   - **PostToolUse:** Runs `python3 scripts/verify.py` automatically after file writes/edits.
 
-### 4. Deterministic Verification Gate (`scripts/verify.py` & `.github/workflows/verify.yml`)
-- Executes fail-closed checks cheapest-first:
-  - Hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `ghp_*`, `github_pat_*`)
-  - JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`)
-  - Dockerfile hardening validation (`.dockerignore` presence, non-root final `USER`)
-  - ADR index presence (`docs/adr/INDEX.md`)
-  - `pytest` discovery under `tests/` (`test_*.py`, `*_test.py`)
-  - Semgrep SAST (`p/python`, `p/owasp-top-ten`) when `app/` or `src/` contains `.py` files
-  - Trivy config scanning (`CRITICAL,HIGH`) when `Dockerfile` exists
-  - Terraform format, `init -backend=false`, `validate` (per `infra/envs/<env>/`), optional TFLint (when `.tflint.hcl` exists), and Checkov policy scanning when `infra/` contains `.tf` files
+### 4. Deterministic Verification Gate (`scripts/verify.py` & CI Workflows)
+- Executes fail-closed checks cheapest-first with `--scope {unit,integration,all}` (default `unit`):
+  - `--scope unit` (always-on in `PostToolUse` hooks and `.github/workflows/verify.yml`): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `ghp_*`, `github_pat_*`), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`), Dockerfile hardening validation (`.dockerignore` presence, non-root final `USER`), ADR index presence (`docs/adr/INDEX.md`), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform format / per-env `init -backend=false` + `validate` / optional TFLint / Checkov.
+  - `--scope integration` (dedicated `.github/workflows/higher-scope-tests.yml` with independently tunable triggers/schedule): runs only decoupled `pytest` suites under `tests/integration/`, `tests/e2e/`, and `tests/security/`.
+  - `--scope all`: runs both `--scope unit` deterministic gates and decoupled higher-scope suites.
 - Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`.
 
 ### 5. Progressive-Disclosure Skills (`skills/`)
@@ -47,14 +42,15 @@
 - `_min_copier_version: "9.0.0"`, `_preserve_symlinks: true`.
 - Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, and starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`.
 - Excludes template-internal artifacts (`copier.yaml`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` when `include_terraform` is `false`).
-- Protects downstream project-owned files via `_skip_if_exists`: `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`.
+- Protects downstream project-owned files via `_skip_if_exists`: `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`.
 
 ### 7. Verification Inventory (Template Self-Tests)
-- **File/Function-Scoped Unit Tests:** `tests/test_harness_contract.py` (7 tests covering contract rules, symlinks, PR template, hook parity, Copier config, and `verify.py` helpers).
-- **Higher-Scope E2E Tests:** `tests/integration/test_verify_e2e.py` (14 black-box subprocess tests validating `scripts/verify.py` and both `PreToolUse` hooks end-to-end).
+- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (10 tests covering contract rules, symlinks, PR template, hook parity, Copier config, higher-scope workflow, `--scope` parsing/discovery, and `verify.py` helpers).
+- **Higher-Scope E2E Tests (`--scope integration`):** `tests/integration/test_verify_e2e.py` (18 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all` and both `PreToolUse` hooks end-to-end).
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
 - `docs/adr/ADR-0002-copier-template-sync.md`
 - `docs/adr/ADR-0003-python-docker-security-guardrails.md`
 - `docs/adr/ADR-0004-vertical-slices-and-pr-cadence.md`
+- `docs/adr/ADR-0005-decoupled-test-scopes.md`
