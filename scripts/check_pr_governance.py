@@ -20,6 +20,15 @@ RULE7_EXCEPTION_RE = re.compile(
 )
 GATING_LINE_RE = re.compile(r"^.*gating\s+pr.*$", re.IGNORECASE | re.MULTILINE)
 PR_NUMBER_RE = re.compile(r"#(\d+)")
+WHY_HEADING_RE = re.compile(
+    r"^\s*#{2,3}\s+(?:why(?:\s*/\s*motivation)?|motivation)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+NEXT_HEADING_RE = re.compile(r"^\s*#{1,3}\s+\S", re.MULTILINE)
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+FILE_LIST_LINE_RE = re.compile(r"^\s*(?:[-*]\s+)?`?[A-Za-z0-9_./-]+\.[A-Za-z0-9_-]+`?\s*$")
+MIN_MOTIVATION_CHARS = 40
+MIN_MOTIVATION_WORDS = 6
 
 PREAMBLE_PREFIXES = ("specs/changes/", "docs/adr/")
 HIGHER_SCOPE_TEST_PREFIXES = ("tests/integration/", "tests/e2e/", "tests/security/")
@@ -79,6 +88,39 @@ def parse_gating_prs(body: str) -> list[int]:
             if num not in numbers:
                 numbers.append(num)
     return numbers
+
+
+def extract_motivation_section(body: str) -> str | None:
+    match = WHY_HEADING_RE.search(body)
+    if not match:
+        return None
+    rest = body[match.end() :]
+    next_heading = NEXT_HEADING_RE.search(rest)
+    raw_section = rest[: next_heading.start()] if next_heading else rest
+    return HTML_COMMENT_RE.sub("", raw_section).strip()
+
+
+def validate_phase1_motivation(body: str) -> list[str]:
+    section = extract_motivation_section(body)
+    if section is None:
+        return [
+            "Phase 1 (Preamble) PRs must include a `## Why / Motivation` section explaining "
+            "the problem context (from the ADR) and goal (from the spec) for human reviewers."
+        ]
+
+    prose_lines = [
+        line.strip()
+        for line in section.splitlines()
+        if line.strip() and not FILE_LIST_LINE_RE.match(line)
+    ]
+    prose = " ".join(prose_lines)
+    if len(prose) < MIN_MOTIVATION_CHARS or len(prose.split()) < MIN_MOTIVATION_WORDS:
+        return [
+            "Phase 1 (Preamble) PR `## Why / Motivation` section must contain substantive "
+            "human-readable prose explaining why the change is needed (context and goal), "
+            "not an empty placeholder or bare list of files."
+        ]
+    return []
 
 
 def validate_phase_paths(phase: int, changed_files: list[str]) -> list[str]:
@@ -229,6 +271,13 @@ def evaluate_pr_governance(
             phase = phases[0]
             info.append(f"Validated Slice Phase: Phase {phase}")
             errors.extend(validate_phase_paths(phase, changed_files))
+
+            if phase == 1:
+                motivation_errors = validate_phase1_motivation(body)
+                if motivation_errors:
+                    errors.extend(motivation_errors)
+                else:
+                    info.append("Validated Phase 1 Why / Motivation prose")
 
             if phase in (2, 3, 4):
                 gating_prs = parse_gating_prs(body)

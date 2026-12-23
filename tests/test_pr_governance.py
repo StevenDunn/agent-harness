@@ -186,3 +186,68 @@ def test_pr_governance_workflow_and_copier_contract() -> None:
     copier = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert "pr-governance.yml" not in copier
     assert "check_pr_governance.py" not in copier
+
+
+def test_phase1_requires_human_readable_why_motivation(tmp_path: Path) -> None:
+    # Missing heading fails on Phase 1
+    errors, _ = check_pr_governance.evaluate_pr_governance(
+        body=_make_pr_body(1, gating="N/A"),
+        changed_files=["specs/changes/example.md"],
+        repo_root=tmp_path,
+        denylist=[],
+    )
+    assert any("## Why / Motivation" in err for err in errors)
+
+    # Comment-only placeholder fails
+    placeholder_body = (
+        "## Why / Motivation\n"
+        "<!-- Explain why this change is needed -->\n\n"
+        + _make_pr_body(1, gating="N/A")
+    )
+    errors, _ = check_pr_governance.evaluate_pr_governance(
+        body=placeholder_body,
+        changed_files=["specs/changes/example.md"],
+        repo_root=tmp_path,
+        denylist=[],
+    )
+    assert any("substantive human-readable prose" in err for err in errors)
+
+    # Bare file list fails
+    filelist_body = (
+        "## Why / Motivation\n"
+        "- `specs/changes/example.md`\n"
+        "- `docs/adr/ADR-0009-example.md`\n\n"
+        + _make_pr_body(1, gating="N/A")
+    )
+    errors, _ = check_pr_governance.evaluate_pr_governance(
+        body=filelist_body,
+        changed_files=["specs/changes/example.md"],
+        repo_root=tmp_path,
+        denylist=[],
+    )
+    assert any("substantive human-readable prose" in err for err in errors)
+
+    # Valid human-readable narrative passes
+    valid_body = (
+        "## Why / Motivation\n"
+        "Reviewers currently have to read raw spec diffs to understand the problem behind a Phase 1 PR. "
+        "This change surfaces the ADR context and spec goal directly in the PR description.\n\n"
+        + _make_pr_body(1, gating="N/A")
+    )
+    errors, info = check_pr_governance.evaluate_pr_governance(
+        body=valid_body,
+        changed_files=["specs/changes/example.md"],
+        repo_root=tmp_path,
+        denylist=[],
+    )
+    assert errors == []
+    assert any("Validated Phase 1 Why / Motivation prose" in msg for msg in info)
+
+    # Phase 2 PRs do not fail if Why / Motivation is omitted
+    errors, _ = check_pr_governance.evaluate_pr_governance(
+        body=_make_pr_body(2, gating="#42"),
+        changed_files=["scripts/tool.py"],
+        repo_root=tmp_path,
+        denylist=[],
+    )
+    assert errors == []

@@ -1,3 +1,7 @@
+## Why / Motivation
+<!-- Required for Phase 1 (Preamble) PRs; recommended for all PRs.
+Explain the human-readable motivation — the problem context (from the ADR) and goal (from the spec) — not just a list of files changed. -->
+
 ## Vertical Slice
 - **Feature / Slice:** <!-- Single deployable feature (or link to user-approved exception) -->
 - **Active Spec / ADR:** <!-- Single slice plan: specs/changes/<slug>.md (created in Phase 1; referenced by Phases 2–4), docs/adr/ADR-NNNN-*.md -->
@@ -10,7 +14,7 @@
 - [ ] **Phase 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts (OpenAPI/JSON schemas, `*.tfvars.example`, `.env.example`, `docs/runbooks/`), and `README.md` *(always required; gated on Phases 1–3)*
 
 ## Summary
-<!-- Concise summary of what changed and why -->
+<!-- Concise summary of what changed -->
 
 ## Verification
 - [ ] `python3 scripts/verify.py` passed locally
