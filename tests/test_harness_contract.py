@@ -176,6 +176,22 @@ def test_template_test_workflow_contract() -> None:
     assert '".github/workflows/template-test.yml"' in copier_text
 
 
+def test_gitleaks_gate_and_ci_installation() -> None:
+    verify_text = (REPO_ROOT / "scripts" / "verify.py").read_text(encoding="utf-8")
+    for token in (
+        'shutil.which("gitleaks")',
+        '"Gitleaks Secret Scan"',
+        '"--no-banner"',
+        '"--redact"',
+        '"--exit-code"',
+    ):
+        assert token in verify_text, f"scripts/verify.py missing Gitleaks setting: {token}"
+
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
+    assert "gitleaks_8.30.1_linux_x64.tar.gz" in wf_text
+    assert "/usr/local/bin/gitleaks" in wf_text
+
+
 def test_parse_args_scope_modes() -> None:
     verify = _load_verify_module()
     assert verify.parse_args([]).scope == "unit"
