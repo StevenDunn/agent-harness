@@ -19,6 +19,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── workflows/
 │       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
 │       ├── higher-scope-tests.yml   # Decoupled integration/E2E/security workflow (--scope integration)
+│       ├── pr-governance.yml        # Automated PR phase, gating-PR & Rule 6 portability checks
 │       └── template-test.yml        # Template-only Copier v9 smoke test (excluded by Copier)
 ├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
 │   ├── container-supply-chain-guardrails/
@@ -41,9 +42,11 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0002-copier-template-sync.md          # Template-only ADR (excluded by Copier)
 │       ├── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
 │       ├── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
-│       └── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
+│       ├── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
+│       └── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
+│   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
@@ -110,3 +113,12 @@ python3 scripts/verify.py --scope all          # Everything
 ```
 
 Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`.
+
+## Automated PR Governance
+
+`.github/workflows/pr-governance.yml` runs `scripts/check_pr_governance.py --verify-gating-pr` on every pull request (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) with read-only permissions (`contents: read`, `pull-requests: read`). It enforces:
+
+- **Single-phase selection & path boundaries (Rule 8):** Exactly one `Phase 1..4` checkbox checked and changed files scoped to that phase.
+- **Merged gating PRs (Rule 8):** Phases 2–4 must reference `#<pr-number>` on the `Gating PR` line and each referenced PR must be `MERGED`.
+- **Auditable exceptions (Rule 7):** User-approved cross-cutting exceptions may include `<!-- rule-7-exception: <reason> -->`.
+- **Optional Rule 6 portability denylist:** Set a comma-separated `PORTABILITY_DENYLIST` GitHub Actions repository/organization variable (empty by default so the template stays portable) to fail PRs containing personal handles or internal org identifiers.

@@ -8,7 +8,7 @@ Living register of security controls implemented in `{{ project_name }}`. Update
 | :--- | :--- | :--- | :--- | :--- |
 | `BASE-01` | Secrets Hygiene | Block hardcoded AWS keys (`AKIA*`, `ASIA*`), `aws_secret_access_key`, GitHub PATs, PEM private keys, SaaS tokens, and high-entropy secrets (redacted in logs); gitignore `.env*`, `*.tfvars`, and `*.tfstate*`. | `scripts/verify.py` (`scan_secrets` + `gitleaks`) + `.gitignore` + `.github/workflows/verify.yml` | Local hook + CI `verify` |
 | `BASE-02` | Destructive Action Prevention | Regex guardrail blocking unapproved `terraform`/`tofu` `-auto-approve`, `TF_CLI_ARGS*=-auto-approve`, `rm -rf /`, `aws ... iam create-access-key`, and `aws ... organizations close-account` (defense-in-depth alongside IAM/OIDC and branch protection). | `scripts/check_command.py`, `.gemini/hooks.json`, `.claude/settings.json` | Agent `PreToolUse` hook |
-| `BASE-03` | Approval-Gated Delivery | Require single-feature vertical slices delivered via sequential draft PRs (Preamble → Implementation + File/Function-Scoped Tests → Higher-Scope Tests → Contracts & Living Baseline). | `AGENTS.md` (Rules 5, 7, 8) + `.github/pull_request_template.md` | PR review |
+| `BASE-03` | Approval-Gated Delivery & Portability | Require single-feature vertical slices delivered via sequential draft PRs (Preamble → Implementation + File/Function-Scoped Tests → Higher-Scope Tests → Contracts & Living Baseline), `MERGED` gating PR checks, and optional `vars.PORTABILITY_DENYLIST` Rule 6 scanning. | `AGENTS.md` (Rules 5–8) + `.github/pull_request_template.md` + `scripts/check_pr_governance.py` + `.github/workflows/pr-governance.yml` | PR review + CI `pr-governance` |
 
 ## Project-Specific Controls
 

@@ -17,9 +17,10 @@
   7. **Vertical Slices Only** (single deployable feature per slice; exceptions require explicit prior approval)
   8. **Phased, Gated PR Cadence** (four sequential, approval-gated draft PRs: Preamble → Implementation + File/Function-Scoped Tests → Higher-Scope Tests → Contracts & Living Baseline)
 
-### 2. PR Governance Contract (`.github/pull_request_template.md`)
+### 2. PR Governance Contract (`.github/pull_request_template.md`, `scripts/check_pr_governance.py`, `.github/workflows/pr-governance.yml`)
 - Shipped to all downstream repositories via Copier.
 - Declares vertical slice scope, single active spec (`specs/changes/<slug>.md`), gating PR reference, active slice phase (Phases 1–4), and verification checks (`python3 scripts/verify.py`, Rules 4 & 6).
+- Enforced automatically on pull requests (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) by least-privilege `.github/workflows/pr-governance.yml` (`contents: read`, `pull-requests: read`) invoking `scripts/check_pr_governance.py --verify-gating-pr`: validates single-phase checkbox selection, phase-to-path boundaries, `MERGED` state of referenced gating PRs (Phases 2–4), auditable Rule 7 exception markers (`<!-- rule-7-exception: ... -->`), and optional `vars.PORTABILITY_DENYLIST` scanning (Rule 6).
 
 ### 3. Pre/Post-Tool Guardrail Hooks
 - `.gemini/hooks.json` (`agy` / Gemini CLI) and `.claude/settings.json` (Claude Code) delegate `PreToolUse` shell checks to a single shared regex guardrail (`scripts/check_command.py --gemini|--claude`), alongside `.claude/settings.json` `permissions.deny`:
@@ -46,9 +47,12 @@
 - Smoke-tested on every PR and push to `main` via `.github/workflows/template-test.yml` (template-only, excluded from downstream repos).
 
 ### 7. Verification Inventory (Template Self-Tests)
-- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (14 tests covering contract rules, symlinks, PR template, hook parity, `scripts/check_command.py` regex rules, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, Gitleaks gate/CI pin, `--scope` parsing/discovery, and `verify.py` helpers).
+- **File/Function-Scoped Unit Tests (`--scope unit`):**
+  - `tests/test_harness_contract.py` (14 tests covering contract rules, symlinks, PR template, hook parity, `scripts/check_command.py` regex rules, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, Gitleaks gate/CI pin, `--scope` parsing/discovery, and `verify.py` helpers).
+  - `tests/test_pr_governance.py` (7 tests covering phase checkbox parsing, phase-to-path boundaries for Phases 1–4, gating PR checks, Rule 7 exception auditing, `PORTABILITY_DENYLIST` scanning, and `.github/workflows/pr-governance.yml` contract).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_verify_e2e.py` (29 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all`, Gitleaks invocation/skip, and regex `PreToolUse` hooks end-to-end).
+  - `tests/integration/test_pr_governance_e2e.py` (4 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, changed-file lists, mocked `gh` CLI gating-PR checks, and `PORTABILITY_DENYLIST`).
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
 
 ## Related Decisions
@@ -57,3 +61,4 @@
 - `docs/adr/ADR-0003-python-docker-security-guardrails.md`
 - `docs/adr/ADR-0004-vertical-slices-and-pr-cadence.md`
 - `docs/adr/ADR-0005-decoupled-test-scopes.md`
+- `docs/adr/ADR-0006-pr-governance-ci.md`
