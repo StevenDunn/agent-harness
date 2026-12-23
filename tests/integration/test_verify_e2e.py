@@ -1,0 +1,153 @@
+"""Higher-scope end-to-end tests invoking scripts/verify.py and agent hooks as subprocesses."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
+
+
+def _seed_minimal_repo(root: Path) -> None:
+    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "adr" / "INDEX.md").write_text("# ADRs\n", encoding="utf-8")
+    (root / ".gemini").mkdir(exist_ok=True)
+    (root / ".claude").mkdir(exist_ok=True)
+    (root / ".gemini" / "hooks.json").write_text(
+        (REPO_ROOT / ".gemini" / "hooks.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (root / ".claude" / "settings.json").write_text(
+        (REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+
+
+def _run_verify(cwd: Path, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(
+        [sys.executable, str(VERIFY_SCRIPT)],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_verify_e2e_passes_on_minimal_repo(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    proc = _run_verify(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "[PASS] All deterministic gates succeeded." in proc.stdout
+
+
+def test_verify_e2e_fails_closed_on_malformed_json(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / ".gemini" / "hooks.json").write_text("i{}\n", encoding="utf-8")
+    proc = _run_verify(tmp_path)
+    assert proc.returncode == 1
+    assert "JSON config validation failed" in proc.stderr
+
+
+def test_verify_e2e_fails_closed_on_hardcoded_secret(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    synthetic_token = "github_pat_" + "A" * 24
+    (tmp_path / "config.env").write_text(f"TOKEN={synthetic_token}\n", encoding="utf-8")
+    proc = _run_verify(tmp_path)
+    assert proc.returncode == 1
+    assert "Secret scan failed" in proc.stderr
+
+
+def test_verify_e2e_fails_closed_on_missing_adr_index_with_gha_annotation(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "docs" / "adr" / "INDEX.md").unlink()
+    proc = _run_verify(tmp_path, extra_env={"GITHUB_ACTIONS": "true"})
+    assert proc.returncode == 1
+    assert "Gate failed: ADR Index Check" in proc.stderr
+    assert "::error title=Verification Gate Failed::Gate failed: ADR Index Check" in proc.stdout
+
+
+def test_verify_e2e_enforces_dockerfile_hardening(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "Dockerfile").write_text("FROM python:3.12.8-slim\nUSER root\n", encoding="utf-8")
+    proc_bad = _run_verify(tmp_path)
+    assert proc_bad.returncode == 1
+    assert "Dockerfile hardening validation failed" in proc_bad.stderr
+
+    (tmp_path / ".dockerignore").write_text(".git\n__pycache__\n", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        "FROM gcr.io/distroless/python3-debian12:nonroot\nUSER 65532:65532\n",
+        encoding="utf-8",
+    )
+    proc_ok = _run_verify(tmp_path)
+    assert proc_ok.returncode == 0, proc_ok.stderr
+
+
+def test_verify_e2e_runs_pytest_without_infra_for_suffix_pattern(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "sample_test.py").write_text(
+        "def test_passing():\n    assert 1 + 1 == 2\n",
+        encoding="utf-8",
+    )
+    proc_ok = _run_verify(tmp_path)
+    assert proc_ok.returncode == 0, proc_ok.stderr
+    assert "[gate] Pytest Suite: pytest -q" in proc_ok.stdout
+
+    (tmp_path / "tests" / "sample_test.py").write_text(
+        "def test_failing():\n    assert False\n",
+        encoding="utf-8",
+    )
+    proc_fail = _run_verify(tmp_path)
+    assert proc_fail.returncode == 1
+    assert "Gate failed: Pytest Suite" in proc_fail.stderr
+
+
+def test_verify_e2e_skips_empty_infra_dir(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "infra").mkdir()
+    proc = _run_verify(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "[skip] Terraform & Checkov: no .tf files found in infra/" in proc.stdout
+
+
+@pytest.mark.parametrize(
+    "command,expected_exit",
+    [
+        ("terraform apply -auto-approve", 2),
+        ("terraform destroy -auto-approve", 2),
+        ("rm -rf /", 2),
+        ("aws iam create-access-key", 2),
+        ("aws organizations close-account", 2),
+        ("terraform plan -out=tfplan", 0),
+        ("python3 scripts/verify.py", 0),
+    ],
+)
+def test_pre_tool_use_hooks_enforce_command_blocking_e2e(command: str, expected_exit: int) -> None:
+    gemini = json.loads((REPO_ROOT / ".gemini" / "hooks.json").read_text(encoding="utf-8"))
+    claude = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+    gemini_hook = gemini["hooks"]["PreToolUse"][0]["command"]
+    claude_hook = claude["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+
+    gemini_env = {**os.environ, "TOOL_INPUT": command}
+    gemini_proc = subprocess.run(gemini_hook, shell=True, env=gemini_env, capture_output=True, text=True)
+    assert gemini_proc.returncode == expected_exit
+
+    claude_payload = json.dumps({"tool_input": {"command": command}})
+    claude_proc = subprocess.run(
+        claude_hook,
+        shell=True,
+        input=claude_payload,
+        capture_output=True,
+        text=True,
+    )
+    assert claude_proc.returncode == expected_exit
