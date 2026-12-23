@@ -14,6 +14,9 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── hooks.json                   # Pre/post-tool guardrail hooks for agy
 ├── .claude/
 │   └── settings.json                # Mirror permissions & hooks for Claude Code
+├── .devcontainer/
+│   ├── devcontainer.json            # Non-root Ubuntu 24.04 Dev Container delegating to mise.toml
+│   └── devcontainer.json.jinja      # Renders project name & conditional Terraform extension
 ├── .github/
 │   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
@@ -47,12 +50,15 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
 │       ├── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
 │       ├── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
-│       └── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
+│       ├── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
+│       └── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
 │   ├── fleet_sync.py                # Template-only central fleet drift/sync CLI (excluded)
 │   └── verify.py                    # Single-command deterministic verification gate
+├── mise.toml                        # Pinned local & Dev Container toolchain versions + tasks
+├── mise.toml.jinja                  # Renders conditional Terraform/TFLint pins for new repos
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
 ├── infra/                           # Terraform environments & modules
@@ -94,7 +100,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `mise.toml`, `.devcontainer/devcontainer.json`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
@@ -103,13 +109,25 @@ To adopt Copier in an existing repository created before `.copier-answers.yml` t
 After merging changes to `main` in `agent-harness`, tag the release so `copier update` resolves it:
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 ### Automated Fleet Sync (Central Fan-Out)
 
 `.github/workflows/fleet-sync.yml` and `scripts/fleet_sync.py` (template-only, excluded from downstream copies) audit Copier drift on a weekly schedule and open `--draft` `copier update` pull requests across opted-in downstream repositories tagged with topic `agent-harness` (configurable via `vars.FLEET_SYNC_TOPIC`) whenever a new `v*` tag is pushed. See [docs/runbooks/fleet-copier-sync.md](docs/runbooks/fleet-copier-sync.md) for least-privilege GitHub App setup and dry-run instructions.
+
+## Reproducible Toolchain (`mise` & Dev Container)
+
+`mise.toml` is the single source of truth for pinned local and container tool versions (kept in lockstep with `.github/workflows/verify.yml`):
+
+```bash
+mise install          # Install pinned python, gitleaks, trivy (and terraform/tflint when enabled)
+mise run verify       # Run default file/function-scoped verification gates
+mise run verify-all   # Run all verification gates and higher-scope suites
+```
+
+For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise` and automatically runs `mise trust && mise install`. Both `mise.toml` and `.devcontainer/devcontainer.json` are syntax-checked fail-closed by `scripts/verify.py`.
 
 ## Verification Gate
 
