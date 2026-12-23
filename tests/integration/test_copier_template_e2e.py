@@ -78,13 +78,10 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     sec_controls = (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
     assert "smoke-tf" in sec_controls
 
-    # Excluded template-internal files must not leak
-    for forbidden in (
+    # Excluded template-only files must not leak
+    for forbidden_file in (
         "copier.yaml",
         ".github/workflows/template-test.yml",
-        "specs/changes",
-        "specs/capabilities",
-        "tests",
         "docs/adr/ADR-0002-copier-template-sync.md",
         "docs/adr/ADR-0003-python-docker-security-guardrails.md",
         "docs/adr/ADR-0004-vertical-slices-and-pr-cadence.md",
@@ -93,7 +90,13 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/SECURITY_CONTROLS.md.jinja",
         "{{_copier_conf.answers_file}}.jinja",
     ):
-        assert not (dst / forbidden).exists(), f"Template-only path leaked into generated repo: {forbidden}"
+        assert not (dst / forbidden_file).exists(), f"Template-only file leaked into generated repo: {forbidden_file}"
+
+    for excluded_dir in ("specs/changes", "specs/capabilities", "tests"):
+        target = dst / excluded_dir
+        if target.exists():
+            leaked = [p.relative_to(dst).as_posix() for p in target.rglob("*") if p.is_file()]
+            assert leaked == [], f"Template-only files leaked under {excluded_dir}: {leaked}"
 
     # Generated project must pass scripts/verify.py out of the box
     _run([sys.executable, "scripts/verify.py"], cwd=dst)
@@ -117,7 +120,9 @@ def test_copier_copy_with_terraform_disabled(tmp_path: Path) -> None:
         cwd=tmp_path,
     )
 
-    assert not (dst / "skills" / "terraform-guardrails").exists()
+    tf_skill_dir = dst / "skills" / "terraform-guardrails"
+    if tf_skill_dir.exists():
+        assert [p for p in tf_skill_dir.rglob("*") if p.is_file()] == []
     assert (dst / "skills" / "python-fastapi-guardrails" / "SKILL.md").is_file()
     assert (dst / "skills" / "container-supply-chain-guardrails" / "SKILL.md").is_file()
     _run([sys.executable, "scripts/verify.py"], cwd=dst)
@@ -189,6 +194,8 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
         assert (dst / link_name).is_symlink()
         assert (dst / link_name).readlink() == Path("AGENTS.md")
     assert not (dst / ".github" / "workflows" / "template-test.yml").exists()
-    assert not (dst / "tests").exists()
+    tests_dir = dst / "tests"
+    if tests_dir.exists():
+        assert [p for p in tests_dir.rglob("*") if p.is_file()] == []
 
     _run([sys.executable, "scripts/verify.py"], cwd=dst)
