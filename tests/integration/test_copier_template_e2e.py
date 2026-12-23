@@ -1,0 +1,201 @@
+"""Higher-scope E2E smoke tests exercising real `copier copy` and `copier update` against this template."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("copier") is None,
+    reason="copier CLI not installed on PATH (enforced in .github/workflows/template-test.yml)",
+)
+
+
+def _run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    assert proc.returncode == 0, (
+        f"Command failed ({proc.returncode}): {' '.join(cmd)}\n"
+        f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    )
+    return proc
+
+
+def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
+    dst = tmp_path / "smoke-tf"
+    _run(
+        [
+            "copier",
+            "copy",
+            "--defaults",
+            "--vcs-ref=HEAD",
+            "-d",
+            "project_name=smoke-tf",
+            "-d",
+            "include_terraform=true",
+            str(REPO_ROOT),
+            str(dst),
+        ],
+        cwd=tmp_path,
+    )
+
+    # Required rendered & copied files
+    answers = (dst / ".copier-answers.yml").read_text(encoding="utf-8")
+    assert "project_name: smoke-tf" in answers
+
+    assert (dst / "AGENTS.md").is_file()
+    for link_name in ("CLAUDE.md", "GEMINI.md"):
+        link_path = dst / link_name
+        assert link_path.is_symlink(), f"{link_name} must remain a symlink"
+        assert link_path.readlink() == Path("AGENTS.md")
+
+    for required in (
+        ".gitignore",
+        ".gemini/hooks.json",
+        ".claude/settings.json",
+        ".github/pull_request_template.md",
+        ".github/workflows/verify.yml",
+        ".github/workflows/higher-scope-tests.yml",
+        "scripts/verify.py",
+        "docs/adr/ADR-0001-harness.md",
+        "skills/terraform-guardrails/SKILL.md",
+        "skills/python-fastapi-guardrails/SKILL.md",
+        "skills/container-supply-chain-guardrails/SKILL.md",
+    ):
+        assert (dst / required).is_file(), f"Missing expected copied file: {required}"
+
+    # Rendered sibling .jinja files
+    adr_index = (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
+    assert "ADR-0001-harness.md" in adr_index
+    assert "ADR-0002" not in adr_index
+    assert "ADR-0004" not in adr_index
+
+    sec_controls = (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
+    assert "smoke-tf" in sec_controls
+
+    # Excluded template-only files must not leak
+    for forbidden_file in (
+        "copier.yaml",
+        ".github/workflows/template-test.yml",
+        "docs/adr/ADR-0002-copier-template-sync.md",
+        "docs/adr/ADR-0003-python-docker-security-guardrails.md",
+        "docs/adr/ADR-0004-vertical-slices-and-pr-cadence.md",
+        "docs/adr/ADR-0005-decoupled-test-scopes.md",
+        "docs/adr/INDEX.md.jinja",
+        "docs/SECURITY_CONTROLS.md.jinja",
+        "{{_copier_conf.answers_file}}.jinja",
+    ):
+        assert not (dst / forbidden_file).exists(), f"Template-only file leaked into generated repo: {forbidden_file}"
+
+    for excluded_dir in ("specs/changes", "specs/capabilities", "tests"):
+        target = dst / excluded_dir
+        if target.exists():
+            leaked = [p.relative_to(dst).as_posix() for p in target.rglob("*") if p.is_file()]
+            assert leaked == [], f"Template-only files leaked under {excluded_dir}: {leaked}"
+
+    # Generated project must pass scripts/verify.py out of the box
+    _run([sys.executable, "scripts/verify.py"], cwd=dst)
+
+
+def test_copier_copy_with_terraform_disabled(tmp_path: Path) -> None:
+    dst = tmp_path / "smoke-notf"
+    _run(
+        [
+            "copier",
+            "copy",
+            "--defaults",
+            "--vcs-ref=HEAD",
+            "-d",
+            "project_name=smoke-notf",
+            "-d",
+            "include_terraform=false",
+            str(REPO_ROOT),
+            str(dst),
+        ],
+        cwd=tmp_path,
+    )
+
+    tf_skill_dir = dst / "skills" / "terraform-guardrails"
+    if tf_skill_dir.exists():
+        assert [p for p in tf_skill_dir.rglob("*") if p.is_file()] == []
+    assert (dst / "skills" / "python-fastapi-guardrails" / "SKILL.md").is_file()
+    assert (dst / "skills" / "container-supply-chain-guardrails" / "SKILL.md").is_file()
+    _run([sys.executable, "scripts/verify.py"], cwd=dst)
+
+
+def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
+    dst = tmp_path / "smoke-update"
+    _run(
+        [
+            "copier",
+            "copy",
+            "--defaults",
+            "--vcs-ref=v0.3.0",
+            "-d",
+            "project_name=smoke-update",
+            "-d",
+            "include_terraform=true",
+            str(REPO_ROOT),
+            str(dst),
+        ],
+        cwd=tmp_path,
+    )
+
+    # Initialize git and customize every _skip_if_exists file
+    _run(["git", "init"], cwd=dst)
+    _run(["git", "config", "user.name", "Smoke Test"], cwd=dst)
+    _run(["git", "config", "user.email", "smoke@example.invalid"], cwd=dst)
+
+    custom_readme = "# smoke-update\n\nCustom project README.\n"
+    custom_gitignore = "# custom ignore\ncustom.local\n"
+    custom_adr_row = "| [ADR-0002](ADR-0002-custom.md) | Accepted | Custom Decision | 2026-12-23 |\n"
+    custom_sec_row = "| CUSTOM-01 | App | Custom control | Code | Unit |\n"
+    custom_wf_comment = "# custom-cadence-marker\n"
+
+    (dst / "README.md").write_text(custom_readme, encoding="utf-8")
+    (dst / ".gitignore").write_text(custom_gitignore, encoding="utf-8")
+    with (dst / "docs" / "adr" / "INDEX.md").open("a", encoding="utf-8") as fh:
+        fh.write(custom_adr_row)
+    with (dst / "docs" / "SECURITY_CONTROLS.md").open("a", encoding="utf-8") as fh:
+        fh.write(custom_sec_row)
+    wf_path = dst / ".github" / "workflows" / "higher-scope-tests.yml"
+    wf_path.write_text(custom_wf_comment + wf_path.read_text(encoding="utf-8"), encoding="utf-8")
+
+    _run(["git", "add", "-A"], cwd=dst)
+    _run(["git", "commit", "-m", "initial commit with downstream customizations"], cwd=dst)
+
+    # Update from v0.3.0 to HEAD
+    _run(
+        [
+            "copier",
+            "update",
+            "--defaults",
+            "--skip-answered",
+            "--vcs-ref=HEAD",
+            str(dst),
+        ],
+        cwd=dst,
+    )
+
+    # All project-owned customizations must survive copier update intact
+    assert (dst / "README.md").read_text(encoding="utf-8") == custom_readme
+    assert (dst / ".gitignore").read_text(encoding="utf-8") == custom_gitignore
+    assert custom_adr_row in (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
+    assert custom_sec_row in (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
+    assert custom_wf_comment in wf_path.read_text(encoding="utf-8")
+
+    # Symlinks preserved & template-only files still excluded
+    for link_name in ("CLAUDE.md", "GEMINI.md"):
+        assert (dst / link_name).is_symlink()
+        assert (dst / link_name).readlink() == Path("AGENTS.md")
+    assert not (dst / ".github" / "workflows" / "template-test.yml").exists()
+    tests_dir = dst / "tests"
+    if tests_dir.exists():
+        assert [p for p in tests_dir.rglob("*") if p.is_file()] == []
+
+    _run([sys.executable, "scripts/verify.py"], cwd=dst)
