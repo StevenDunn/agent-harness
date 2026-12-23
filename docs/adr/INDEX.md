@@ -5,3 +5,4 @@
 | [ADR-0001](ADR-0001-harness.md) | Accepted | Shared Spec-Driven Agent Harness & Fail-Closed Gates | 2026-12-11 |
 | [ADR-0002](ADR-0002-copier-template-sync.md) | Accepted | Copier Template Distribution & Downstream Sync | 2026-12-14 |
 | [ADR-0003](ADR-0003-python-docker-security-guardrails.md) | Accepted | Python/FastAPI, Container Supply-Chain, Trivy & Semgrep Guardrails | 2026-12-22 |
+| [ADR-0004](ADR-0004-vertical-slices-and-pr-cadence.md) | Accepted | Vertical Slices & Phased, Approval-Gated PR Cadence | 2026-12-23 |
