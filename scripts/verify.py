@@ -197,6 +197,16 @@ def main(argv: list[str] | None = None) -> int:
         ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
     ]
 
+    if shutil.which("gitleaks"):
+        gates.append(
+            (
+                "Gitleaks Secret Scan",
+                ["gitleaks", "dir", "--no-banner", "--redact", "--exit-code", "1", "."],
+            )
+        )
+    else:
+        print("[skip] Gitleaks Secret Scan: gitleaks binary not found on PATH (enforced in CI)")
+
     if tests_dir.exists():
         unit_tests = discover_unit_tests(tests_dir)
         higher_dirs = discover_higher_scope_dirs(tests_dir)
