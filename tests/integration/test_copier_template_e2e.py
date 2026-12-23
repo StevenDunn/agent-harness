@@ -66,6 +66,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".github/workflows/higher-scope-tests.yml",
         ".github/workflows/pr-governance.yml",
         "mise.toml",
+        "ruff.toml",
         "scripts/check_command.py",
         "scripts/check_pr_governance.py",
         "scripts/verify.py",
@@ -194,6 +195,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     custom_wf_comment = "# custom-cadence-marker\n"
     custom_mise = '[tools]\npython = "3.12"\nnode = "22"\n'
     custom_devcontainer = '{"name": "smoke-update-custom", "remoteUser": "vscode"}\n'
+    custom_ruff = 'target-version = "py312"\nline-length = 100\n'
 
     (dst / "README.md").write_text(custom_readme, encoding="utf-8")
     (dst / ".gitignore").write_text(custom_gitignore, encoding="utf-8")
@@ -206,6 +208,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     (dst / "mise.toml").write_text(custom_mise, encoding="utf-8")
     (dst / ".devcontainer").mkdir(exist_ok=True)
     (dst / ".devcontainer" / "devcontainer.json").write_text(custom_devcontainer, encoding="utf-8")
+    (dst / "ruff.toml").write_text(custom_ruff, encoding="utf-8")
 
     _run(["git", "add", "-A"], cwd=dst)
     _run(["git", "commit", "-m", "initial commit with downstream customizations"], cwd=dst)
@@ -231,6 +234,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     assert custom_wf_comment in wf_path.read_text(encoding="utf-8")
     assert (dst / "mise.toml").read_text(encoding="utf-8") == custom_mise
     assert (dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8") == custom_devcontainer
+    assert (dst / "ruff.toml").read_text(encoding="utf-8") == custom_ruff
 
     # Symlinks preserved & template-only files still excluded
     for link_name in ("CLAUDE.md", "GEMINI.md"):

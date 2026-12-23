@@ -349,3 +349,60 @@ def test_verify_e2e_hook_scope_still_fails_closed_on_fast_gates(tmp_path: Path) 
     proc_docker = _run_verify(tmp_path, extra_args=["--scope", "hook"])
     assert proc_docker.returncode == 1
     assert "Dockerfile hardening validation failed" in proc_docker.stderr
+
+
+def test_verify_e2e_ruff_runs_in_hook_and_unit_scopes_and_fails_closed(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
+
+    # Malformed ruff.toml must fail closed
+    ruff_toml = tmp_path / "ruff.toml"
+    ruff_toml.write_text('target-version = "py312\n', encoding="utf-8")
+    proc_bad_toml = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert proc_bad_toml.returncode == 1
+    assert "TOML config validation failed" in proc_bad_toml.stderr
+    assert "ruff.toml: invalid TOML" in proc_bad_toml.stderr
+    ruff_toml.write_text('target-version = "py312"\n', encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    stub = fake_bin / "ruff"
+    stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, sys\n"
+        "if sys.argv[1:] != ['check', '.']:\n"
+        "    print(f'unexpected args: {sys.argv[1:]}', file=sys.stderr)\n"
+        "    sys.exit(2)\n"
+        "sys.exit(int(os.environ.get('STUB_RUFF_EXIT', '0')))\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    path_with_stub = f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"
+
+    for extra_args in (["--scope", "hook"], []):
+        proc_ok = _run_verify(
+            tmp_path,
+            extra_env={"PATH": path_with_stub, "STUB_RUFF_EXIT": "0"},
+            extra_args=extra_args,
+        )
+        assert proc_ok.returncode == 0, proc_ok.stderr
+        assert "[gate] Ruff Python Lint: ruff check ." in proc_ok.stdout
+
+        proc_fail = _run_verify(
+            tmp_path,
+            extra_env={"PATH": path_with_stub, "STUB_RUFF_EXIT": "1"},
+            extra_args=extra_args,
+        )
+        assert proc_fail.returncode == 1
+        assert "Gate failed: Ruff Python Lint" in proc_fail.stderr
+
+
+def test_verify_e2e_ruff_skips_gracefully_when_absent_from_path(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "sample.py").write_text("x = 1\n", encoding="utf-8")
+    filtered_dirs = [
+        d for d in os.environ.get("PATH", "").split(os.pathsep) if d and not (Path(d) / "ruff").exists()
+    ]
+    proc = _run_verify(tmp_path, extra_env={"PATH": os.pathsep.join(filtered_dirs)})
+    assert proc.returncode == 0, proc.stderr
+    assert "[skip] Ruff Python Lint: ruff binary not found on PATH (enforced in CI)" in proc.stdout
