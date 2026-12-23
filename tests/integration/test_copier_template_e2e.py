@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
 
 import pytest
 
@@ -58,10 +60,12 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".gitignore",
         ".gemini/hooks.json",
         ".claude/settings.json",
+        ".devcontainer/devcontainer.json",
         ".github/pull_request_template.md",
         ".github/workflows/verify.yml",
         ".github/workflows/higher-scope-tests.yml",
         ".github/workflows/pr-governance.yml",
+        "mise.toml",
         "scripts/check_command.py",
         "scripts/check_pr_governance.py",
         "scripts/verify.py",
@@ -81,6 +85,15 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     sec_controls = (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
     assert "smoke-tf" in sec_controls
 
+    mise_tf = tomllib.loads((dst / "mise.toml").read_text(encoding="utf-8"))
+    assert "terraform" in mise_tf["tools"]
+    assert "tflint" in mise_tf["tools"]
+
+    dev_tf = json.loads((dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8"))
+    assert dev_tf["name"] == "smoke-tf"
+    assert dev_tf["remoteUser"] == "vscode"
+    assert "hashicorp.terraform" in dev_tf["customizations"]["vscode"]["extensions"]
+
     # Excluded template-only files must not leak
     for forbidden_file in (
         "copier.yaml",
@@ -94,8 +107,11 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0005-decoupled-test-scopes.md",
         "docs/adr/ADR-0006-pr-governance-ci.md",
         "docs/adr/ADR-0007-fleet-copier-sync.md",
+        "docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
+        "mise.toml.jinja",
+        ".devcontainer/devcontainer.json.jinja",
         "{{_copier_conf.answers_file}}.jinja",
     ):
         assert not (dst / forbidden_file).exists(), f"Template-only file leaked into generated repo: {forbidden_file}"
@@ -133,6 +149,16 @@ def test_copier_copy_with_terraform_disabled(tmp_path: Path) -> None:
         assert [p for p in tf_skill_dir.rglob("*") if p.is_file()] == []
     assert (dst / "skills" / "python-fastapi-guardrails" / "SKILL.md").is_file()
     assert (dst / "skills" / "container-supply-chain-guardrails" / "SKILL.md").is_file()
+
+    mise_notf = tomllib.loads((dst / "mise.toml").read_text(encoding="utf-8"))
+    assert "python" in mise_notf["tools"]
+    assert "terraform" not in mise_notf["tools"]
+    assert "tflint" not in mise_notf["tools"]
+
+    dev_notf = json.loads((dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8"))
+    assert dev_notf["name"] == "smoke-notf"
+    assert "hashicorp.terraform" not in dev_notf["customizations"]["vscode"]["extensions"]
+
     _run([sys.executable, "scripts/verify.py"], cwd=dst)
 
 
@@ -164,6 +190,8 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     custom_adr_row = "| [ADR-0002](ADR-0002-custom.md) | Accepted | Custom Decision | 2026-12-23 |\n"
     custom_sec_row = "| CUSTOM-01 | App | Custom control | Code | Unit |\n"
     custom_wf_comment = "# custom-cadence-marker\n"
+    custom_mise = '[tools]\npython = "3.12"\nnode = "22"\n'
+    custom_devcontainer = '{"name": "smoke-update-custom", "remoteUser": "vscode"}\n'
 
     (dst / "README.md").write_text(custom_readme, encoding="utf-8")
     (dst / ".gitignore").write_text(custom_gitignore, encoding="utf-8")
@@ -173,6 +201,9 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
         fh.write(custom_sec_row)
     wf_path = dst / ".github" / "workflows" / "higher-scope-tests.yml"
     wf_path.write_text(custom_wf_comment + wf_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (dst / "mise.toml").write_text(custom_mise, encoding="utf-8")
+    (dst / ".devcontainer").mkdir(exist_ok=True)
+    (dst / ".devcontainer" / "devcontainer.json").write_text(custom_devcontainer, encoding="utf-8")
 
     _run(["git", "add", "-A"], cwd=dst)
     _run(["git", "commit", "-m", "initial commit with downstream customizations"], cwd=dst)
@@ -196,6 +227,8 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     assert custom_adr_row in (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
     assert custom_sec_row in (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
     assert custom_wf_comment in wf_path.read_text(encoding="utf-8")
+    assert (dst / "mise.toml").read_text(encoding="utf-8") == custom_mise
+    assert (dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8") == custom_devcontainer
 
     # Symlinks preserved & template-only files still excluded
     for link_name in ("CLAUDE.md", "GEMINI.md"):

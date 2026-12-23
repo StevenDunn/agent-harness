@@ -276,3 +276,35 @@ def test_verify_e2e_gitleaks_skips_gracefully_when_absent_from_path(tmp_path: Pa
     proc = _run_verify(tmp_path, extra_env={"PATH": os.pathsep.join(filtered_dirs)})
     assert proc.returncode == 0, proc.stderr
     assert "[skip] Gitleaks Secret Scan: gitleaks binary not found on PATH (enforced in CI)" in proc.stdout
+
+
+def test_verify_e2e_fails_closed_on_malformed_mise_toml_and_passes_valid(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    mise_file = tmp_path / "mise.toml"
+    mise_file.write_text('[tools]\npython = "3.12\n', encoding="utf-8")
+
+    proc_fail = _run_verify(tmp_path)
+    assert proc_fail.returncode == 1
+    assert "TOML config validation failed" in proc_fail.stderr
+    assert "mise.toml: invalid TOML" in proc_fail.stderr
+
+    mise_file.write_text('[tools]\npython = "3.12"\n', encoding="utf-8")
+    proc_ok = _run_verify(tmp_path)
+    assert proc_ok.returncode == 0, proc_ok.stderr
+
+
+def test_verify_e2e_fails_closed_on_malformed_devcontainer_json_and_passes_valid(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    dev_dir = tmp_path / ".devcontainer"
+    dev_dir.mkdir()
+    dev_file = dev_dir / "devcontainer.json"
+    dev_file.write_text('{"name": "broken",}\n', encoding="utf-8")
+
+    proc_fail = _run_verify(tmp_path)
+    assert proc_fail.returncode == 1
+    assert "JSON config validation failed" in proc_fail.stderr
+    assert ".devcontainer/devcontainer.json: invalid JSON" in proc_fail.stderr
+
+    dev_file.write_text('{"name": "ok", "remoteUser": "vscode"}\n', encoding="utf-8")
+    proc_ok = _run_verify(tmp_path)
+    assert proc_ok.returncode == 0, proc_ok.stderr
