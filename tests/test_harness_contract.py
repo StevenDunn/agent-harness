@@ -68,6 +68,14 @@ def test_pr_template_declares_all_four_phases() -> None:
         assert required in text, f"PR template missing: {required}"
 
 
+def _load_check_command_module():
+    spec = importlib.util.spec_from_file_location("check_command", REPO_ROOT / "scripts" / "check_command.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_agent_hooks_json_and_command_parity() -> None:
     gemini = json.loads((REPO_ROOT / ".gemini" / "hooks.json").read_text(encoding="utf-8"))
     claude = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
@@ -75,16 +83,60 @@ def test_agent_hooks_json_and_command_parity() -> None:
     gemini_cmd = gemini["hooks"]["PreToolUse"][0]["command"]
     claude_cmd = claude["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
 
-    blocked_commands = [
+    assert gemini_cmd == "python3 scripts/check_command.py --gemini"
+    assert claude_cmd == "python3 scripts/check_command.py --claude"
+
+    deny_rules = claude["permissions"]["deny"]
+    for prefix in (
+        "Bash(terraform apply -auto-approve*)",
+        "Bash(terraform destroy -auto-approve*)",
+        "Bash(aws iam create-access-key*)",
+        "Bash(aws organizations close-account*)",
+        "Bash(rm -rf /*)",
+    ):
+        assert prefix in deny_rules
+
+
+def test_check_command_blocks_regex_variants_and_allows_safe_commands() -> None:
+    checker = _load_check_command_module()
+
+    blocked = [
         "terraform apply -auto-approve",
         "terraform destroy -auto-approve",
+        "terraform -chdir=infra/envs/dev apply -auto-approve",
+        "terraform -chdir=infra/envs/prod destroy --auto-approve=true",
+        "tofu -chdir=infra/envs/dev apply -auto-approve",
+        'TF_CLI_ARGS_apply="-auto-approve" terraform apply',
+        "TF_CLI_ARGS_destroy=-auto-approve terraform destroy",
+        "TF_CLI_ARGS=--auto-approve terraform apply",
         "rm -rf /",
+        "rm -fr /",
+        "rm -rf /*",
+        "rm -rf / --no-preserve-root",
         "aws iam create-access-key",
-        "aws organizations close-account",
+        "aws --profile prod iam create-access-key --user-name bot",
+        "aws organizations close-account --account-id 123456789012",
+        "aws --region us-east-1 organizations close-account",
     ]
-    for cmd in blocked_commands:
-        assert cmd in gemini_cmd, f"Missing blocked command in .gemini/hooks.json: {cmd}"
-        assert cmd in claude_cmd, f"Missing blocked command in .claude/settings.json: {cmd}"
+    for cmd in blocked:
+        assert checker.find_violation(cmd) is not None, f"Expected command to be blocked: {cmd}"
+
+    allowed = [
+        "terraform plan -out=tfplan",
+        "terraform -chdir=infra/envs/dev apply tfplan",
+        "tofu validate",
+        "rm -rf /tmp/scratch",
+        "rm -rf ./build",
+        "aws iam list-access-keys",
+        "aws organizations list-accounts",
+        "python3 scripts/verify.py --scope all",
+    ]
+    for cmd in allowed:
+        assert checker.find_violation(cmd) is None, f"Expected safe command to be allowed: {cmd}"
+
+    assert checker.extract_command("gemini", {"TOOL_INPUT": "echo hi"}, "") == "echo hi"
+    assert checker.extract_command("claude", {}, '{"tool_input": {"command": "echo hi"}}') == "echo hi"
+    assert checker.extract_command("claude", {}, "") == ""
 
 
 def test_copier_configuration_exclusions_and_templates() -> None:
