@@ -60,6 +60,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── mise.toml                        # Pinned local & Dev Container toolchain versions + tasks
 ├── mise.toml.jinja                  # Renders conditional Terraform/TFLint pins for new repos
+├── ruff.toml                        # Starter Python 3.12 Ruff lint configuration
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
 ├── infra/                           # Terraform environments & modules
@@ -101,7 +102,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `mise.toml`, `.devcontainer/devcontainer.json`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
@@ -123,13 +124,13 @@ git push origin v0.4.0
 `mise.toml` is the single source of truth for pinned local and container tool versions (kept in lockstep with `.github/workflows/verify.yml`):
 
 ```bash
-mise install          # Install pinned python, gitleaks, trivy (and terraform/tflint when enabled)
+mise install          # Install pinned python, ruff, gitleaks, trivy (and terraform/tflint when enabled)
 mise run verify-hook  # Run sub-second PostToolUse hook gates
 mise run verify       # Run default file/function-scoped verification gates
 mise run verify-all   # Run all verification gates and higher-scope suites
 ```
 
-For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise` and automatically runs `mise trust && mise install`. Both `mise.toml` and `.devcontainer/devcontainer.json` are syntax-checked fail-closed by `scripts/verify.py`.
+For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise` and automatically runs `mise trust && mise install`. `mise.toml`, `ruff.toml`, and `.devcontainer/devcontainer.json` are all syntax-checked fail-closed by `scripts/verify.py`.
 
 ## Verification Gate
 
