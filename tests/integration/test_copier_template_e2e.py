@@ -85,11 +85,15 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     for forbidden_file in (
         "copier.yaml",
         ".github/workflows/template-test.yml",
+        ".github/workflows/fleet-sync.yml",
+        "scripts/fleet_sync.py",
+        "docs/runbooks/fleet-copier-sync.md",
         "docs/adr/ADR-0002-copier-template-sync.md",
         "docs/adr/ADR-0003-python-docker-security-guardrails.md",
         "docs/adr/ADR-0004-vertical-slices-and-pr-cadence.md",
         "docs/adr/ADR-0005-decoupled-test-scopes.md",
         "docs/adr/ADR-0006-pr-governance-ci.md",
+        "docs/adr/ADR-0007-fleet-copier-sync.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "{{_copier_conf.answers_file}}.jinja",
@@ -198,6 +202,8 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
         assert (dst / link_name).is_symlink()
         assert (dst / link_name).readlink() == Path("AGENTS.md")
     assert not (dst / ".github" / "workflows" / "template-test.yml").exists()
+    assert not (dst / ".github" / "workflows" / "fleet-sync.yml").exists()
+    assert not (dst / "scripts" / "fleet_sync.py").exists()
     tests_dir = dst / "tests"
     if tests_dir.exists():
         assert [p for p in tests_dir.rglob("*") if p.is_file()] == []
