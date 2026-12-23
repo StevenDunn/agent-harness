@@ -6,6 +6,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 
 ```text
 .
+├── .gitignore                       # Starter ignore rules (Python, Terraform, .env*, scan outputs)
 ├── AGENTS.md                        # Root engineering contract (<150 lines)
 ├── CLAUDE.md -> AGENTS.md           # Symlink for Claude Code
 ├── GEMINI.md -> AGENTS.md           # Symlink for agy / Gemini CLI
@@ -83,7 +84,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
