@@ -29,12 +29,17 @@ def _seed_minimal_repo(root: Path) -> None:
     )
 
 
-def _run_verify(cwd: Path, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run_verify(
+    cwd: Path,
+    extra_env: dict[str, str] | None = None,
+    extra_args: list[str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
+    cmd = [sys.executable, str(VERIFY_SCRIPT), *(extra_args or [])]
     return subprocess.run(
-        [sys.executable, str(VERIFY_SCRIPT)],
+        cmd,
         cwd=cwd,
         env=env,
         capture_output=True,
@@ -151,3 +156,77 @@ def test_pre_tool_use_hooks_enforce_command_blocking_e2e(command: str, expected_
         text=True,
     )
     assert claude_proc.returncode == expected_exit
+
+
+def test_verify_e2e_unit_scope_ignores_decoupled_higher_scope_dirs(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "tests" / "integration").mkdir(parents=True)
+    (tmp_path / "tests" / "e2e").mkdir(parents=True)
+    (tmp_path / "tests" / "security").mkdir(parents=True)
+    (tmp_path / "tests" / "test_unit_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    (tmp_path / "tests" / "integration" / "test_int_fail.py").write_text(
+        "def test_fail():\n    assert False\n", encoding="utf-8"
+    )
+    (tmp_path / "tests" / "e2e" / "test_e2e_fail.py").write_text(
+        "def test_fail():\n    assert False\n", encoding="utf-8"
+    )
+    (tmp_path / "tests" / "security" / "sec_test.py").write_text(
+        "def test_fail():\n    assert False\n", encoding="utf-8"
+    )
+
+    proc = _run_verify(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "[skip] Higher-Scope Pytest (tests/integration, tests/e2e, tests/security)" in proc.stdout
+
+
+def test_verify_e2e_integration_scope_runs_only_decoupled_suites(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "tests" / "integration").mkdir(parents=True)
+    (tmp_path / "tests" / "security").mkdir(parents=True)
+    # Failing unit test must not block --scope integration
+    (tmp_path / "tests" / "test_unit_fail.py").write_text("def test_fail():\n    assert False\n", encoding="utf-8")
+    (tmp_path / "tests" / "integration" / "test_int_ok.py").write_text(
+        "def test_ok():\n    assert True\n", encoding="utf-8"
+    )
+    (tmp_path / "tests" / "security" / "sec_test.py").write_text(
+        "def test_ok():\n    assert True\n", encoding="utf-8"
+    )
+
+    proc_ok = _run_verify(tmp_path, extra_args=["--scope", "integration"])
+    assert proc_ok.returncode == 0, proc_ok.stderr
+    assert "[gate] Higher-Scope Pytest Suite: pytest -q tests/integration tests/security" in proc_ok.stdout
+
+    (tmp_path / "tests" / "security" / "sec_test.py").write_text(
+        "def test_fail():\n    assert False\n", encoding="utf-8"
+    )
+    proc_fail = _run_verify(tmp_path, extra_args=["--scope", "integration"])
+    assert proc_fail.returncode == 1
+    assert "Gate failed: Higher-Scope Pytest Suite" in proc_fail.stderr
+
+
+def test_verify_e2e_integration_scope_skips_when_absent(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    proc = _run_verify(tmp_path, extra_args=["--scope", "integration"])
+    assert proc.returncode == 0, proc.stderr
+    assert "[skip] Higher-Scope Pytest Suite" in proc.stdout
+
+
+def test_verify_e2e_all_scope_runs_unit_and_higher_scope_suites(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "tests" / "integration").mkdir(parents=True)
+    (tmp_path / "tests" / "test_unit_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    (tmp_path / "tests" / "integration" / "test_int_ok.py").write_text(
+        "def test_ok():\n    assert True\n", encoding="utf-8"
+    )
+
+    proc_ok = _run_verify(tmp_path, extra_args=["--scope", "all"])
+    assert proc_ok.returncode == 0, proc_ok.stderr
+    assert "[gate] Pytest Suite:" in proc_ok.stdout
+    assert "[gate] Higher-Scope Pytest Suite: pytest -q tests/integration" in proc_ok.stdout
+
+    (tmp_path / "tests" / "integration" / "test_int_ok.py").write_text(
+        "def test_fail():\n    assert False\n", encoding="utf-8"
+    )
+    proc_fail = _run_verify(tmp_path, extra_args=["--scope", "all"])
+    assert proc_fail.returncode == 1
+    assert "Gate failed: Higher-Scope Pytest Suite" in proc_fail.stderr
