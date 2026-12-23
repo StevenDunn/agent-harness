@@ -1,0 +1,40 @@
+# Python / pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+tfplan
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+
+# Security scan & SBOM outputs
+*.sarif
+sbom*.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
