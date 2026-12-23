@@ -20,6 +20,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
 │       ├── higher-scope-tests.yml   # Decoupled integration/E2E/security workflow (--scope integration)
 │       ├── pr-governance.yml        # Automated PR phase, gating-PR & Rule 6 portability checks
+│       ├── fleet-sync.yml           # Template-only central fleet Copier sync (excluded by Copier)
 │       └── template-test.yml        # Template-only Copier v9 smoke test (excluded by Copier)
 ├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
 │   ├── container-supply-chain-guardrails/
@@ -35,6 +36,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── docs/
 │   ├── SECURITY_CONTROLS.md         # Living security control register
 │   ├── SECURITY_CONTROLS.md.jinja   # Starter control register rendered for new repos
+│   ├── runbooks/
+│   │   └── fleet-copier-sync.md     # Template-only operator runbook for fleet sync (excluded)
 │   └── adr/
 │       ├── INDEX.md                 # Append-only Architecture Decision Record index
 │       ├── INDEX.md.jinja           # Renders clean ADR-0001-only INDEX.md for new repos
@@ -43,10 +46,12 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
 │       ├── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
 │       ├── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
-│       └── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
+│       ├── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
+│       └── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
+│   ├── fleet_sync.py                # Template-only central fleet drift/sync CLI (excluded)
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
@@ -101,6 +106,10 @@ After merging changes to `main` in `agent-harness`, tag the release so `copier u
 git tag v0.3.0
 git push origin v0.3.0
 ```
+
+### Automated Fleet Sync (Central Fan-Out)
+
+`.github/workflows/fleet-sync.yml` and `scripts/fleet_sync.py` (template-only, excluded from downstream copies) audit Copier drift on a weekly schedule and open `--draft` `copier update` pull requests across opted-in downstream repositories tagged with topic `agent-harness` (configurable via `vars.FLEET_SYNC_TOPIC`) whenever a new `v*` tag is pushed. See [docs/runbooks/fleet-copier-sync.md](docs/runbooks/fleet-copier-sync.md) for least-privilege GitHub App setup and dry-run instructions.
 
 ## Verification Gate
 
