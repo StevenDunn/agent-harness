@@ -230,3 +230,40 @@ def test_verify_e2e_all_scope_runs_unit_and_higher_scope_suites(tmp_path: Path) 
     proc_fail = _run_verify(tmp_path, extra_args=["--scope", "all"])
     assert proc_fail.returncode == 1
     assert "Gate failed: Higher-Scope Pytest Suite" in proc_fail.stderr
+
+
+def test_verify_e2e_gitleaks_gate_invoked_and_fails_closed_when_on_path(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    stub = fake_bin / "gitleaks"
+    stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, sys\n"
+        "expected = ['dir', '--no-banner', '--redact', '--exit-code', '1', '.']\n"
+        "if sys.argv[1:] != expected:\n"
+        "    print(f'unexpected args: {sys.argv[1:]}', file=sys.stderr)\n"
+        "    sys.exit(2)\n"
+        "sys.exit(int(os.environ.get('STUB_GITLEAKS_EXIT', '0')))\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+
+    path_with_stub = f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"
+    proc_ok = _run_verify(tmp_path, extra_env={"PATH": path_with_stub, "STUB_GITLEAKS_EXIT": "0"})
+    assert proc_ok.returncode == 0, proc_ok.stderr
+    assert "[gate] Gitleaks Secret Scan: gitleaks dir --no-banner --redact --exit-code 1 ." in proc_ok.stdout
+
+    proc_fail = _run_verify(tmp_path, extra_env={"PATH": path_with_stub, "STUB_GITLEAKS_EXIT": "1"})
+    assert proc_fail.returncode == 1
+    assert "Gate failed: Gitleaks Secret Scan" in proc_fail.stderr
+
+
+def test_verify_e2e_gitleaks_skips_gracefully_when_absent_from_path(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    filtered_dirs = [
+        d for d in os.environ.get("PATH", "").split(os.pathsep) if d and not (Path(d) / "gitleaks").exists()
+    ]
+    proc = _run_verify(tmp_path, extra_env={"PATH": os.pathsep.join(filtered_dirs)})
+    assert proc.returncode == 0, proc.stderr
+    assert "[skip] Gitleaks Secret Scan: gitleaks binary not found on PATH (enforced in CI)" in proc.stdout
