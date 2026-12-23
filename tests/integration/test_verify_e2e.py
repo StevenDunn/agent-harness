@@ -308,3 +308,44 @@ def test_verify_e2e_fails_closed_on_malformed_devcontainer_json_and_passes_valid
     dev_file.write_text('{"name": "ok", "remoteUser": "vscode"}\n', encoding="utf-8")
     proc_ok = _run_verify(tmp_path)
     assert proc_ok.returncode == 0, proc_ok.stderr
+
+
+def test_verify_e2e_hook_scope_defers_heavy_scanners_and_pytest(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    # Plant a failing pytest test and a failing gitleaks stub on PATH
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_slow_fail.py").write_text("def test_fail(): assert False\n", encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    gitleaks_stub = fake_bin / "gitleaks"
+    gitleaks_stub.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    gitleaks_stub.chmod(0o755)
+    path_with_stub = f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"
+
+    proc = _run_verify(
+        tmp_path,
+        extra_env={"PATH": path_with_stub},
+        extra_args=["--scope", "hook"],
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "deferred in --scope hook" in proc.stdout
+    assert "Gitleaks Secret Scan" not in proc.stdout
+    assert "Pytest Suite" not in proc.stdout
+
+
+def test_verify_e2e_hook_scope_still_fails_closed_on_fast_gates(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    secret_file = tmp_path / "notes.txt"
+    secret_file.write_text("key=" + "AK" + "IA" + "0123456789ABCDEF\n", encoding="utf-8")
+
+    proc_secret = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert proc_secret.returncode == 1
+    assert "Secret scan failed" in proc_secret.stderr
+
+    secret_file.unlink()
+    (tmp_path / "Dockerfile").write_text("FROM alpine:3.20\nUSER root\n", encoding="utf-8")
+    proc_docker = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert proc_docker.returncode == 1
+    assert "Dockerfile hardening validation failed" in proc_docker.stderr
