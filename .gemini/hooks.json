@@ -9,7 +9,7 @@
     "PostToolUse": [
       {
         "matcher": "write_file|edit_file",
-        "command": "python3 scripts/verify.py"
+        "command": "python3 scripts/verify.py --scope hook"
       }
     ]
   }

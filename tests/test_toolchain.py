@@ -39,6 +39,7 @@ def test_mise_toml_is_valid_and_matches_ci_versions() -> None:
     assert "{%- if include_terraform %}" in mise_jinja
 
     tasks = data.get("tasks", {})
+    assert tasks["verify-hook"]["run"] == "python3 scripts/verify.py --scope hook"
     assert tasks["verify"]["run"] == "python3 scripts/verify.py"
     assert tasks["verify-integration"]["run"] == "python3 scripts/verify.py --scope integration"
     assert tasks["verify-all"]["run"] == "python3 scripts/verify.py --scope all"
