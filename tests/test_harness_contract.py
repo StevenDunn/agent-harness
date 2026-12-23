@@ -36,9 +36,11 @@ def test_agents_contract_rules_and_symlinks() -> None:
         "7. **Vertical Slices Only:**",
         "8. **Phased, Gated PR Cadence:**",
         "PR 1 — Preamble:",
-        "PR 2 — Implementation + Unit Tests:",
+        "PR 2 — Implementation + File/Function-Scoped Tests:",
         "PR 3 — Higher-Scope Tests:",
         "PR 4 — Contracts & Living Baseline:",
+        "docs/SECURITY_CONTROLS.md",
+        "specs/capabilities/<slice>.md",
     ):
         assert expected in text, f"Missing expected contract section: {expected}"
 
@@ -56,9 +58,10 @@ def test_pr_template_declares_all_four_phases() -> None:
     for required in (
         "Gating PR",
         "Phase 1 — Preamble:",
-        "Phase 2 — Implementation + Unit Tests:",
+        "Phase 2 — Implementation + File/Function-Scoped Tests:",
         "Phase 3 — Higher-Scope Tests:",
         "Phase 4 — Contracts & Living Baseline:",
+        "docs/SECURITY_CONTROLS.md",
         "python3 scripts/verify.py",
     ):
         assert required in text, f"PR template missing: {required}"
@@ -95,6 +98,7 @@ def test_copier_configuration_exclusions_and_templates() -> None:
         '"!/docs/adr/ADR-0001-harness.md"',
         '"README.md"',
         '"docs/adr/INDEX.md"',
+        '"docs/SECURITY_CONTROLS.md"',
     ):
         assert expected in copier_text, f"copier.yaml missing setting: {expected}"
 

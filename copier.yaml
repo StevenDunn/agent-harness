@@ -18,6 +18,7 @@ _exclude:
 _skip_if_exists:
   - "README.md"
   - "docs/adr/INDEX.md"
+  - "docs/SECURITY_CONTROLS.md"
 
 project_name:
   type: str
