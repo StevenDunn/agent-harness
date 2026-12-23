@@ -108,6 +108,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0006-pr-governance-ci.md",
         "docs/adr/ADR-0007-fleet-copier-sync.md",
         "docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md",
+        "docs/adr/ADR-0009-fast-hook-verification-scope.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
@@ -122,7 +123,8 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
             leaked = [p.relative_to(dst).as_posix() for p in target.rglob("*") if p.is_file()]
             assert leaked == [], f"Template-only files leaked under {excluded_dir}: {leaked}"
 
-    # Generated project must pass scripts/verify.py out of the box
+    # Generated project must pass scripts/verify.py (--scope hook and default --scope unit) out of the box
+    _run([sys.executable, "scripts/verify.py", "--scope", "hook"], cwd=dst)
     _run([sys.executable, "scripts/verify.py"], cwd=dst)
 
 
