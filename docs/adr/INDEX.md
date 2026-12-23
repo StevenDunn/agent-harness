@@ -9,3 +9,4 @@
 | [ADR-0005](ADR-0005-decoupled-test-scopes.md) | Accepted | Decoupled Test Scopes in `scripts/verify.py` & Independent CI Cadence | 2026-12-23 |
 | [ADR-0006](ADR-0006-pr-governance-ci.md) | Accepted | Automated PR Governance CI Workflow | 2026-12-23 |
 | [ADR-0007](ADR-0007-fleet-copier-sync.md) | Accepted | Central Fleet Copier Sync Orchestrator (Option A — Central Fan-Out) | 2026-12-23 |
+| [ADR-0008](ADR-0008-pinned-toolchain-mise-devcontainer.md) | Accepted | Reproducible Pinned Toolchains (`mise.toml` + `.devcontainer`) | 2026-12-23 |
