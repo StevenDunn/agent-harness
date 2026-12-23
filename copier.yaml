@@ -24,6 +24,8 @@ _skip_if_exists:
   - "docs/adr/INDEX.md"
   - "docs/SECURITY_CONTROLS.md"
   - ".github/workflows/higher-scope-tests.yml"
+  - "mise.toml"
+  - ".devcontainer/devcontainer.json"
 
 project_name:
   type: str
