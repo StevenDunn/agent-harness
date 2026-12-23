@@ -14,6 +14,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── .claude/
 │   └── settings.json                # Mirror permissions & hooks for Claude Code
 ├── .github/
+│   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
 │       └── verify.yml               # CI enforcement running scripts/verify.py
 ├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
@@ -24,37 +25,46 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── terraform-guardrails/
 │       └── SKILL.md
 ├── specs/
-│   ├── capabilities/                # Living system baselines
-│   └── changes/                     # Active delta specs & execution plans
+│   ├── capabilities/                # Living system baselines (template-only excluded by Copier)
+│   │   └── agent-harness.md
+│   └── changes/                     # Active delta specs & execution plans (template-only excluded)
 ├── docs/
+│   ├── SECURITY_CONTROLS.md         # Living security control register
+│   ├── SECURITY_CONTROLS.md.jinja   # Starter control register rendered for new repos
 │   └── adr/
 │       ├── INDEX.md                 # Append-only Architecture Decision Record index
 │       ├── INDEX.md.jinja           # Renders clean ADR-0001-only INDEX.md for new repos
 │       ├── ADR-0001-harness.md      # Shared baseline ADR copied to downstream repos
-│       ├── ADR-0002-copier-template-sync.md  # Template-only ADR (excluded by Copier)
-│       └── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
+│       ├── ADR-0002-copier-template-sync.md          # Template-only ADR (excluded by Copier)
+│       ├── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
+│       └── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
 ├── infra/                           # Terraform environments & modules
-└── tests/                           # Automated test suite (pytest)
+└── tests/                           # Automated test suite (pytest; template self-tests excluded)
 ```
 
 ## Core Operating Principles
 
 * **Single Root Contract (`AGENTS.md`):** Shared instructions symlinked to `CLAUDE.md` and `GEMINI.md` so both CLIs follow identical rules without duplicating context.
-* **Plan Before Edit (`specs/`):** Write or update a delta spec in `specs/changes/<slug>.md` with target files, invariants, and teardown/rollback steps before modifying code.
+* **Vertical Slices Only (Rule 7):** Build in vertical slices that each deliver a single deployable feature; exceptions require explicit user approval beforehand.
+* **Phased, Approval-Gated PR Cadence (Rule 8):** Deliver every vertical slice as four sequential draft PRs (never bundled):
+  1. **PR 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`) covering all four phases, ADRs (`docs/adr/`), and design preamble *(approval gates PR 2)*.
+  2. **PR 2 — Implementation + File/Function-Scoped Tests:** Production code with tightly coupled unit tests, linting, and file-/function-level checks that always execute in the same CI/CD workflow *(gated on PR 1; gates PR 3)*.
+  3. **PR 3 — Higher-Scope Tests:** Integration, security, E2E, and other higher-scope tests decoupled from individual files so execution cadence can vary independently *(gated on PR 2; gates PR 4)*.
+  4. **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts, and `README.md` *(always required; gated on PRs 1–3)*.
 * **Append-Only Decisions (`docs/adr/`):** Log architectural choices in `docs/adr/INDEX.md` before implementation. Accepted ADRs are immutable; supersede rather than overwrite.
 * **Progressive Disclosure (`skills/`):** Keep domain-specific rules (`terraform-guardrails`, `python-fastapi-guardrails`, `container-supply-chain-guardrails`) out of the root prompt until a task matches.
-* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation) pre-execution and run secret scans, JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `checkov`, and `pytest` automatically after edits and in CI.
+* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation, AWS org account closure) pre-execution and run secret scans, JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `tflint`, `checkov`, and `pytest` automatically after edits and in CI.
 
 ## Bootstrapping a New Project
 
 Install [Copier](https://copier.readthedocs.io/) (`>=9.0.0`), scaffold a new repository from `agent-harness` (instead of GitHub's "Use this template", so template-only files are excluded and `.copier-answers.yml` is generated), push it to GitHub, and run the local verification gate:
 
 ```bash
-copier copy gh:StevenDunn/agent-harness <new-repo-name>
+copier copy gh:<owner>/agent-harness <new-repo-name>
 cd <new-repo-name>
 git init && git add -A && git commit -m "Initial commit from agent-harness"
 gh repo create <new-repo-name> --private --source=. --remote=origin --push
@@ -63,7 +73,7 @@ python3 scripts/verify.py
 
 ## Syncing Harness Updates
 
-Copier records the template version and answers in `.copier-answers.yml`. Whenever a new SemVer tag (e.g., `v0.1.0`, `v0.2.0`) is pushed to `agent-harness`, pull harness updates into any downstream repository with a clean working tree:
+Copier records the template version and answers in `.copier-answers.yml`. Whenever a new SemVer tag (e.g., `v0.1.0`, `v0.2.0`, `v0.3.0`) is pushed to `agent-harness`, pull harness updates into any downstream repository with a clean working tree:
 
 ```bash
 copier check-update
@@ -71,19 +81,19 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`README.md`, `docs/adr/INDEX.md`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
-To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:StevenDunn/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
+To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
 ### Releasing a Harness Version
 
 After merging changes to `main` in `agent-harness`, tag the release so `copier update` resolves it:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## Verification Gate
 
-Run `python3 scripts/verify.py` locally at any time. Gates execute cheapest-first and skip optional toolchains (`infra/`, `tests/`) until files exist in those directories.
+Run `python3 scripts/verify.py` locally at any time. Gates execute cheapest-first and skip optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) until files exist in those directories.
