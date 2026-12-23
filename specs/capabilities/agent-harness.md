@@ -41,12 +41,15 @@
 ### 6. Copier Template & Sync Contract (`copier.yaml`)
 - `_min_copier_version: "9.0.0"`, `_preserve_symlinks: true`.
 - Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, and starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`.
-- Excludes template-internal artifacts (`copier.yaml`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` when `include_terraform` is `false`).
+- Excludes template-internal artifacts (`copier.yaml`, `.github/workflows/template-test.yml`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` when `include_terraform` is `false`).
 - Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`.
+- Smoke-tested on every PR and push to `main` via `.github/workflows/template-test.yml` (template-only, excluded from downstream repos).
 
 ### 7. Verification Inventory (Template Self-Tests)
-- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (11 tests covering contract rules, symlinks, PR template, hook parity, Copier config, starter `.gitignore`, higher-scope workflow, `--scope` parsing/discovery, and `verify.py` helpers).
-- **Higher-Scope E2E Tests (`--scope integration`):** `tests/integration/test_verify_e2e.py` (18 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all` and both `PreToolUse` hooks end-to-end).
+- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (12 tests covering contract rules, symlinks, PR template, hook parity, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, `--scope` parsing/discovery, and `verify.py` helpers).
+- **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
+  - `tests/integration/test_verify_e2e.py` (18 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all` and both `PreToolUse` hooks end-to-end).
+  - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
