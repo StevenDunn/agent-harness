@@ -16,6 +16,7 @@ _exclude:
   - "!/docs/adr/ADR-0001-harness.md"
   - "{% if not include_terraform %}/skills/terraform-guardrails/{% endif %}"
 _skip_if_exists:
+  - ".gitignore"
   - "README.md"
   - "docs/adr/INDEX.md"
   - "docs/SECURITY_CONTROLS.md"

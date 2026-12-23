@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -96,6 +97,7 @@ def test_copier_configuration_exclusions_and_templates() -> None:
         '"/tests/"',
         '"/docs/adr/ADR-*.md"',
         '"!/docs/adr/ADR-0001-harness.md"',
+        '".gitignore"',
         '"README.md"',
         '"docs/adr/INDEX.md"',
         '"docs/SECURITY_CONTROLS.md"',
@@ -113,6 +115,44 @@ def test_copier_configuration_exclusions_and_templates() -> None:
     assert "ADR-0001-harness.md" in adr_index_text
     assert "ADR-0002" not in adr_index_text
     assert "ADR-0004" not in adr_index_text
+
+
+def test_starter_gitignore_ignores_secrets_and_caches_but_keeps_examples() -> None:
+    assert (REPO_ROOT / ".gitignore").is_file()
+
+    must_ignore = [
+        ".env",
+        ".env.local",
+        "terraform.tfvars",
+        "infra/envs/dev/terraform.tfvars",
+        "terraform.tfstate",
+        ".terraform/providers",
+        "tfplan",
+        ".pytest_cache/v/cache/nodeids",
+        "scripts/__pycache__/verify.cpython-312.pyc",
+        ".venv/bin/python",
+        "trivy.sarif",
+        "sbom.cdx.json",
+        ".DS_Store",
+    ]
+    for path in must_ignore:
+        rc = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", path],
+            cwd=REPO_ROOT,
+        ).returncode
+        assert rc == 0, f"Expected .gitignore to ignore {path}"
+
+    must_track = [
+        ".env.example",
+        "terraform.tfvars.example",
+        "infra/envs/dev/terraform.tfvars.example",
+    ]
+    for path in must_track:
+        rc = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", path],
+            cwd=REPO_ROOT,
+        ).returncode
+        assert rc == 1, f"Expected .gitignore NOT to ignore {path}"
 
 
 def test_higher_scope_workflow_invokes_integration_scope() -> None:
