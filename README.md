@@ -43,6 +43,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
 │       └── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
 ├── scripts/
+│   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
