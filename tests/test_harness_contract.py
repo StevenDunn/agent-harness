@@ -37,6 +37,7 @@ def test_agents_contract_rules_and_symlinks() -> None:
         "7. **Vertical Slices Only:**",
         "8. **Phased, Gated PR Cadence:**",
         "PR 1 — Preamble:",
+        "Why / Motivation",
         "PR 2 — Implementation + File/Function-Scoped Tests:",
         "PR 3 — Higher-Scope Tests:",
         "PR 4 — Contracts & Living Baseline:",
@@ -57,6 +58,7 @@ def test_pr_template_declares_all_four_phases() -> None:
     text = template_path.read_text(encoding="utf-8")
 
     for required in (
+        "## Why / Motivation",
         "Gating PR",
         "Phase 1 — Preamble:",
         "Phase 2 — Implementation + File/Function-Scoped Tests:",
