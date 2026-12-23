@@ -42,10 +42,10 @@
 - `_min_copier_version: "9.0.0"`, `_preserve_symlinks: true`.
 - Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, and starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`.
 - Excludes template-internal artifacts (`copier.yaml`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` when `include_terraform` is `false`).
-- Protects downstream project-owned files via `_skip_if_exists`: `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`.
+- Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`.
 
 ### 7. Verification Inventory (Template Self-Tests)
-- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (10 tests covering contract rules, symlinks, PR template, hook parity, Copier config, higher-scope workflow, `--scope` parsing/discovery, and `verify.py` helpers).
+- **File/Function-Scoped Unit Tests (`--scope unit`):** `tests/test_harness_contract.py` (11 tests covering contract rules, symlinks, PR template, hook parity, Copier config, starter `.gitignore`, higher-scope workflow, `--scope` parsing/discovery, and `verify.py` helpers).
 - **Higher-Scope E2E Tests (`--scope integration`):** `tests/integration/test_verify_e2e.py` (18 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all` and both `PreToolUse` hooks end-to-end).
 
 ## Related Decisions
