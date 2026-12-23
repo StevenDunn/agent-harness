@@ -18,7 +18,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
 │       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
-│       └── higher-scope-tests.yml   # Decoupled integration/E2E/security workflow (--scope integration)
+│       ├── higher-scope-tests.yml   # Decoupled integration/E2E/security workflow (--scope integration)
+│       └── template-test.yml        # Template-only Copier v9 smoke test (excluded by Copier)
 ├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
 │   ├── container-supply-chain-guardrails/
 │   │   └── SKILL.md
