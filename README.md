@@ -70,7 +70,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 * **Single Root Contract (`AGENTS.md`):** Shared instructions symlinked to `CLAUDE.md` and `GEMINI.md` so both CLIs follow identical rules without duplicating context.
 * **Vertical Slices Only (Rule 7):** Build in vertical slices that each deliver a single deployable feature; exceptions require explicit user approval beforehand.
 * **Phased, Approval-Gated PR Cadence (Rule 8):** Deliver every vertical slice as four sequential draft PRs (never bundled):
-  1. **PR 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`) covering all four phases, ADRs (`docs/adr/`), and design preamble *(approval gates PR 2)*.
+  1. **PR 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`) covering all four phases, ADRs (`docs/adr/`), design preamble, and a human-readable `## Why / Motivation` narrative explaining the ADR context and spec goal *(approval gates PR 2)*.
   2. **PR 2 — Implementation + File/Function-Scoped Tests:** Production code with tightly coupled unit tests, linting, and file-/function-level checks that always execute in the same CI/CD workflow *(gated on PR 1; gates PR 3)*.
   3. **PR 3 — Higher-Scope Tests:** Integration, security, E2E, and other higher-scope tests decoupled from individual files so execution cadence can vary independently *(gated on PR 2; gates PR 4)*.
   4. **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts, and `README.md` *(always required; gated on PRs 1–3)*.
@@ -146,6 +146,7 @@ Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skippe
 `.github/workflows/pr-governance.yml` runs `scripts/check_pr_governance.py --verify-gating-pr` on every pull request (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) with read-only permissions (`contents: read`, `pull-requests: read`). It enforces:
 
 - **Single-phase selection & path boundaries (Rule 8):** Exactly one `Phase 1..4` checkbox checked and changed files scoped to that phase.
+- **Human-readable Phase 1 motivation (Rule 8):** Phase 1 (Preamble) PRs must include a substantive `## Why / Motivation` narrative explaining the problem context and goal (rejecting empty placeholders or bare file lists).
 - **Merged gating PRs (Rule 8):** Phases 2–4 must reference `#<pr-number>` on the `Gating PR` line and each referenced PR must be `MERGED`.
 - **Auditable exceptions (Rule 7):** User-approved cross-cutting exceptions may include `<!-- rule-7-exception: <reason> -->`.
 - **Optional Rule 6 portability denylist:** Set a comma-separated `PORTABILITY_DENYLIST` GitHub Actions repository/organization variable (empty by default so the template stays portable) to fail PRs containing personal handles or internal org identifiers.

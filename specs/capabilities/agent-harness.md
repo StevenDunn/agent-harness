@@ -19,8 +19,8 @@
 
 ### 2. PR Governance Contract (`.github/pull_request_template.md`, `scripts/check_pr_governance.py`, `.github/workflows/pr-governance.yml`)
 - Shipped to all downstream repositories via Copier.
-- Declares vertical slice scope, single active spec (`specs/changes/<slug>.md`), gating PR reference, active slice phase (Phases 1–4), and verification checks (`python3 scripts/verify.py`, Rules 4 & 6).
-- Enforced automatically on pull requests (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) by least-privilege `.github/workflows/pr-governance.yml` (`contents: read`, `pull-requests: read`) invoking `scripts/check_pr_governance.py --verify-gating-pr`: validates single-phase checkbox selection, phase-to-path boundaries, `MERGED` state of referenced gating PRs (Phases 2–4), auditable Rule 7 exception markers (`<!-- rule-7-exception: ... -->`), and optional `vars.PORTABILITY_DENYLIST` scanning (Rule 6).
+- Declares human-readable motivation (`## Why / Motivation`), vertical slice scope, single active spec (`specs/changes/<slug>.md`), gating PR reference, active slice phase (Phases 1–4), and verification checks (`python3 scripts/verify.py`, Rules 4 & 6).
+- Enforced automatically on pull requests (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) by least-privilege `.github/workflows/pr-governance.yml` (`contents: read`, `pull-requests: read`) invoking `scripts/check_pr_governance.py --verify-gating-pr`: validates single-phase checkbox selection, phase-to-path boundaries, substantive human-readable `## Why / Motivation` prose on Phase 1 PRs (rejecting empty placeholders or bare file-path lists), `MERGED` state of referenced gating PRs (Phases 2–4), auditable Rule 7 exception markers (`<!-- rule-7-exception: ... -->`), and optional `vars.PORTABILITY_DENYLIST` scanning (Rule 6).
 
 ### 3. Pre/Post-Tool Guardrail Hooks
 - `.gemini/hooks.json` (`agy` / Gemini CLI) and `.claude/settings.json` (Claude Code) delegate `PreToolUse` shell checks to a single shared regex guardrail (`scripts/check_command.py --gemini|--claude`), alongside `.claude/settings.json` `permissions.deny`:
@@ -58,12 +58,12 @@
 ### 9. Verification Inventory (Template Self-Tests)
 - **File/Function-Scoped Unit Tests (`--scope unit`):**
   - `tests/test_harness_contract.py` (14 tests covering contract rules, symlinks, PR template, hook parity, `scripts/check_command.py` regex rules, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, Gitleaks gate/CI pin, `--scope` parsing/discovery, and `verify.py` helpers).
-  - `tests/test_pr_governance.py` (7 tests covering phase checkbox parsing, phase-to-path boundaries for Phases 1–4, gating PR checks, Rule 7 exception auditing, `PORTABILITY_DENYLIST` scanning, and `.github/workflows/pr-governance.yml` contract).
+  - `tests/test_pr_governance.py` (8 tests covering phase checkbox parsing, phase-to-path boundaries for Phases 1–4, Phase 1 human-readable `## Why / Motivation` prose validation, gating PR checks, Rule 7 exception auditing, `PORTABILITY_DENYLIST` scanning, and `.github/workflows/pr-governance.yml` contract).
   - `tests/test_fleet_sync.py` (4 tests covering SemVer tag selection, `.copier-answers.yml` parsing, drift classification, Markdown ledger & draft PR body generation, `.github/workflows/fleet-sync.yml` contract, and `copier.yaml` exclusions).
   - `tests/test_toolchain.py` (4 tests covering `mise.toml` / `mise.toml.jinja` CI version lockstep, strict-JSON non-root `.devcontainer/devcontainer.json`, Copier `_skip_if_exists` protection, and `scripts/verify.py` TOML/JSON fail-closed validation).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_verify_e2e.py` (31 black-box subprocess tests validating `scripts/verify.py` across `--scope unit|integration|all`, Gitleaks invocation/skip, `mise.toml`/`.devcontainer/devcontainer.json` syntax gates, and regex `PreToolUse` hooks end-to-end).
-  - `tests/integration/test_pr_governance_e2e.py` (4 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, changed-file lists, mocked `gh` CLI gating-PR checks, and `PORTABILITY_DENYLIST`).
+  - `tests/integration/test_pr_governance_e2e.py` (6 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, Phase 1 `## Why / Motivation` prose rules, changed-file lists, mocked `gh` CLI gating-PR checks, and `PORTABILITY_DENYLIST`).
   - `tests/integration/test_fleet_sync_e2e.py` (2 black-box subprocess tests validating `scripts/fleet_sync.py` in `--mode drift` and `--mode sync --dry-run` against mocked `gh` CLI stubs).
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
 
