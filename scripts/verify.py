@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic fail-closed verification gate for agentic edits."""
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -22,8 +23,58 @@ JSON_CONFIG_FILES = [
     Path(".claude/settings.json"),
 ]
 
+DECOUPLED_TEST_DIRS = ("integration", "e2e", "security")
+
 ROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+(?:root|0(?::\S*)?)\s*$")
 NONROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+\S+")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Deterministic fail-closed verification gate.")
+    parser.add_argument(
+        "--scope",
+        choices=("unit", "integration", "all"),
+        default="unit",
+        help=(
+            "Test execution scope: 'unit' (default, file/function-scoped gates only), "
+            "'integration' (decoupled integration/e2e/security suites only), or 'all'."
+        ),
+    )
+    return parser.parse_args(argv)
+
+
+def is_test_file(path: Path) -> bool:
+    return (
+        path.is_file()
+        and path.suffix == ".py"
+        and (path.name.startswith("test_") or path.name.endswith("_test.py"))
+    )
+
+
+def discover_higher_scope_dirs(tests_dir: Path) -> list[Path]:
+    if not tests_dir.is_dir():
+        return []
+    found: list[Path] = []
+    for name in DECOUPLED_TEST_DIRS:
+        candidate = tests_dir / name
+        if candidate.is_dir() and any(is_test_file(p) for p in candidate.rglob("*.py")):
+            found.append(candidate)
+    return found
+
+
+def discover_unit_tests(tests_dir: Path) -> list[Path]:
+    if not tests_dir.is_dir():
+        return []
+    decoupled = set(DECOUPLED_TEST_DIRS)
+    unit_files: list[Path] = []
+    for path in sorted(tests_dir.rglob("*.py")):
+        if not is_test_file(path):
+            continue
+        rel_parts = path.relative_to(tests_dir).parts
+        if rel_parts and rel_parts[0] in decoupled:
+            continue
+        unit_files.append(path)
+    return unit_files
 
 
 def scan_secrets() -> list[str]:
@@ -84,7 +135,43 @@ def run_cmd(label: str, cmd: list[str]) -> bool:
     return proc.returncode == 0
 
 
-def main() -> int:
+def run_gates(gates: list[tuple[str, list[str]]]) -> int:
+    for label, cmd in gates:
+        if not run_cmd(label, cmd):
+            msg = f"Gate failed: {label}"
+            print(f"[FAIL] {msg}", file=sys.stderr)
+            if __import__("os").getenv("GITHUB_ACTIONS") == "true":
+                print(f"::error title=Verification Gate Failed::{msg}")
+            return 1
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    tests_dir = Path("tests")
+
+    if args.scope == "integration":
+        higher_dirs = discover_higher_scope_dirs(tests_dir)
+        if not higher_dirs:
+            print(
+                "[skip] Higher-Scope Pytest Suite: no tests found under "
+                "tests/integration, tests/e2e, or tests/security"
+            )
+            print("[PASS] All deterministic gates succeeded.")
+            return 0
+        rc = run_gates(
+            [
+                (
+                    "Higher-Scope Pytest Suite",
+                    ["pytest", "-q", *[d.as_posix() for d in higher_dirs]],
+                )
+            ]
+        )
+        if rc != 0:
+            return rc
+        print("[PASS] All deterministic gates succeeded.")
+        return 0
+
     secret_hits = scan_secrets()
     if secret_hits:
         print("[FAIL] Secret scan failed:", file=sys.stderr)
@@ -110,13 +197,33 @@ def main() -> int:
         ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
     ]
 
-    tests_dir = Path("tests")
     if tests_dir.exists():
-        has_tests = any(tests_dir.rglob("test_*.py")) or any(tests_dir.rglob("*_test.py"))
-        if has_tests:
-            gates.append(("Pytest Suite", ["pytest", "-q"]))
-        else:
+        unit_tests = discover_unit_tests(tests_dir)
+        higher_dirs = discover_higher_scope_dirs(tests_dir)
+        ignore_flags = [
+            f"--ignore={(tests_dir / name).as_posix()}"
+            for name in DECOUPLED_TEST_DIRS
+            if (tests_dir / name).exists()
+        ]
+        if unit_tests:
+            gates.append(("Pytest Suite", ["pytest", "-q", *ignore_flags]))
+        elif args.scope == "unit" or not higher_dirs:
             print("[skip] Pytest Suite: no test_*.py or *_test.py files found in tests/")
+
+        if higher_dirs:
+            if args.scope == "all":
+                gates.append(
+                    (
+                        "Higher-Scope Pytest Suite",
+                        ["pytest", "-q", *[d.as_posix() for d in higher_dirs]],
+                    )
+                )
+            else:
+                listed = ", ".join(d.as_posix() for d in higher_dirs)
+                print(
+                    f"[skip] Higher-Scope Pytest ({listed}): excluded in --scope unit "
+                    "(run with --scope integration or --scope all)"
+                )
 
     python_app_dirs = [
         str(d)
@@ -178,13 +285,9 @@ def main() -> int:
     elif infra_dir.exists():
         print("[skip] Terraform & Checkov: no .tf files found in infra/")
 
-    for label, cmd in gates:
-        if not run_cmd(label, cmd):
-            msg = f"Gate failed: {label}"
-            print(f"[FAIL] {msg}", file=sys.stderr)
-            if __import__("os").getenv("GITHUB_ACTIONS") == "true":
-                print(f"::error title=Verification Gate Failed::{msg}")
-            return 1
+    rc = run_gates(gates)
+    if rc != 0:
+        return rc
 
     print("[PASS] All deterministic gates succeeded.")
     return 0
