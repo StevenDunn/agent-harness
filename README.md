@@ -16,7 +16,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── .github/
 │   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
-│       └── verify.yml               # CI enforcement running scripts/verify.py
+│       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
+│       └── higher-scope-tests.yml   # Decoupled integration/E2E/security workflow (--scope integration)
 ├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
 │   ├── container-supply-chain-guardrails/
 │   │   └── SKILL.md
@@ -37,7 +38,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0001-harness.md      # Shared baseline ADR copied to downstream repos
 │       ├── ADR-0002-copier-template-sync.md          # Template-only ADR (excluded by Copier)
 │       ├── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
-│       └── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
+│       ├── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
+│       └── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
@@ -81,7 +83,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
@@ -96,4 +98,12 @@ git push origin v0.3.0
 
 ## Verification Gate
 
-Run `python3 scripts/verify.py` locally at any time. Gates execute cheapest-first and skip optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) until files exist in those directories.
+`scripts/verify.py` executes cheapest-first and separates file-/function-scoped checks from higher-scope test suites (`tests/integration/`, `tests/e2e/`, `tests/security/`):
+
+```bash
+python3 scripts/verify.py                      # Default (--scope unit): fast file/function-scoped gates
+python3 scripts/verify.py --scope integration  # Decoupled integration/e2e/security suites only
+python3 scripts/verify.py --scope all          # Everything
+```
+
+Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`.
