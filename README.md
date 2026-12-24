@@ -21,6 +21,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   ├── devcontainer.json            # Non-root Ubuntu 24.04 Dev Container delegating to mise.toml
 │   └── devcontainer.json.jinja      # Renders project name & conditional Terraform extension
 ├── .github/
+│   ├── CODEOWNERS                   # Starter code ownership blueprint (protected via _skip_if_exists)
 │   ├── dependabot.yml               # Weekly Dependabot updates for pinned GitHub Actions & pip
 │   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
@@ -44,7 +45,10 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── docs/
 │   ├── SECURITY_CONTROLS.md         # Living security control register
 │   ├── SECURITY_CONTROLS.md.jinja   # Starter control register rendered for new repos
+│   ├── contracts/
+│   │   └── github-main-ruleset.json # Portable UI/API-importable default-branch ruleset contract
 │   ├── runbooks/
+│   │   ├── branch-protection.md     # Operator runbook for CODEOWNERS & GitHub Rulesets
 │   │   └── fleet-copier-sync.md     # Template-only operator runbook for fleet sync (excluded)
 │   └── adr/
 │       ├── INDEX.md                 # Append-only Architecture Decision Record index
@@ -59,7 +63,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
 │       ├── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
 │       ├── ADR-0010-ci-supply-chain-pinning.md            # Template-only ADR (excluded by Copier)
-│       └── ADR-0011-editor-agnostic-git-hooks.md          # Template-only ADR (excluded by Copier)
+│       ├── ADR-0011-editor-agnostic-git-hooks.md          # Template-only ADR (excluded by Copier)
+│       └── ADR-0012-github-repository-governance-blueprint.md # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
@@ -109,7 +114,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
@@ -153,7 +158,7 @@ python3 scripts/verify.py --scope all          # Everything
 
 Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`. All GitHub Actions across `.github/workflows/*.yml` are pinned to immutable 40-character commit SHAs, Trivy and Gitleaks downloads are verified against official SHA-256 digests (`sha256sum -c -`) prior to extraction, CI `pip` tools are exact-pinned, and starter `.github/dependabot.yml` keeps `github-actions` and `pip` dependencies patched weekly.
 
-## Automated PR Governance
+## Automated PR Governance & Server-Side Branch Protection
 
 `.github/workflows/pr-governance.yml` runs `scripts/check_pr_governance.py --verify-gating-pr` on every pull request (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) with read-only permissions (`contents: read`, `pull-requests: read`). It enforces:
 
@@ -163,3 +168,4 @@ Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skippe
 - **Auditable exceptions (Rule 7):** User-approved cross-cutting exceptions may include `<!-- rule-7-exception: <reason> -->`.
 - **Least-privilege dependency bot allowlist:** Automated PRs from `dependabot[bot]` bypass Phase 1–4 checkboxes strictly when modifying recognized dependency, CI workflow, container, or Terraform manifests (blocking `AGENTS.md`, `scripts/`, hooks, or security control edits) while still enforcing Rule 6 portability scanning. Override with a comma-separated list or disable via the `ALLOWED_DEPENDENCY_BOTS` Actions variable (`none`).
 - **Optional Rule 6 portability denylist:** Set a comma-separated `PORTABILITY_DENYLIST` GitHub Actions repository/organization variable (empty by default so the template stays portable) to fail PRs containing personal handles or internal org identifiers.
+- **Server-side branch protection & `CODEOWNERS`:** Activate the starter `.github/CODEOWNERS` blueprint and apply `docs/contracts/github-main-ruleset.json` (requiring `verify` and `pr-governance` status checks and PR reviews on `~DEFAULT_BRANCH`) via [docs/runbooks/branch-protection.md](docs/runbooks/branch-protection.md).

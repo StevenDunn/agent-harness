@@ -45,7 +45,7 @@
 - `_min_copier_version: "9.0.0"`, `_preserve_symlinks: true`.
 - Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`, conditional `mise.toml` via `mise.toml.jinja`, and conditional `.devcontainer/devcontainer.json` via `.devcontainer/devcontainer.json.jinja`.
 - Excludes template-internal artifacts (`copier.yaml`, `.github/workflows/template-test.yml`, `.github/workflows/fleet-sync.yml`, `/scripts/fleet_sync.py`, `/docs/runbooks/fleet-copier-sync.md`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` when `include_terraform` is `false`).
-- Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`.
+- Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`.
 - Smoke-tested on every PR and push to `main` via `.github/workflows/template-test.yml` (template-only, excluded from downstream repos).
 
 ### 7. Central Fleet Copier Sync Orchestrator (Template-Only, Option A)
@@ -64,18 +64,24 @@
 - CI Python tool installs (`ruff`, `pytest`, `checkov`, `semgrep`, `copier`) use exact `==` version pins.
 - Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` and `pip` and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can add additional ecosystems safely.
 
-### 10. Verification Inventory (Template Self-Tests)
+### 10. GitHub Repository Governance Blueprint (`.github/CODEOWNERS`, `docs/contracts/github-main-ruleset.json`, `docs/runbooks/branch-protection.md`)
+- Starter `.github/CODEOWNERS` (commented template with generic `@<org>/<team>` placeholders, protected via `_skip_if_exists`) covers control-plane paths (`AGENTS.md`, `.github/workflows/`, `.github/CODEOWNERS`, `.gemini/`, `.claude/`, `.githooks/`, `scripts/`, `docs/SECURITY_CONTROLS.md`, `infra/`).
+- Portable UI/API-importable `docs/contracts/github-main-ruleset.json` (syntax-validated fail-closed by `scripts/verify.py`) targets `~DEFAULT_BRANCH` with deletion and force-push blocks, PR review/code-owner/thread-resolution rules, and required status checks (`verify`, `pr-governance`).
+- Downstream-distributed `docs/runbooks/branch-protection.md` documents `CODEOWNERS` customization, UI/`gh api` ruleset import, and solo-maintainer adjustments.
+
+### 11. Verification Inventory (Template Self-Tests)
 - **File/Function-Scoped Unit Tests (`--scope unit`):**
   - `tests/test_harness_contract.py` (14 tests covering contract rules, symlinks, PR template, hook parity, `scripts/check_command.py` regex rules, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, Gitleaks gate/CI pin, `--scope` parsing/discovery, and `verify.py` helpers).
   - `tests/test_pr_governance.py` (14 tests covering phase checkbox parsing, phase-to-path boundaries for Phases 1–4 including `specs/changes/archive/`, Phase 1 human-readable `## Why / Motivation` prose validation, gating PR checks, Rule 7 exception auditing, `PORTABILITY_DENYLIST` scanning, `dependabot[bot]` allowlist + manifest path fence + `none` opt-out, and `.github/workflows/pr-governance.yml` contract).
   - `tests/test_fleet_sync.py` (5 tests covering SemVer tag selection, `.copier-answers.yml` parsing, drift classification, Markdown ledger & draft PR body generation, scoped `GIT_CONFIG_*` auth injection, `.github/workflows/fleet-sync.yml` contract, and `copier.yaml` exclusions).
   - `tests/test_toolchain.py` (6 tests covering `mise.toml` / `mise.toml.jinja` CI version lockstep including `ruff` and `setup-hooks`, `ruff.toml` contract, strict-JSON non-root `.devcontainer/devcontainer.json` with Git hook activation, `.githooks/` executable contract, Copier `_skip_if_exists` protection, and `scripts/verify.py` TOML/JSON fail-closed validation).
   - `tests/test_supply_chain.py` (4 tests enforcing 40-char commit SHA pinning across all `.github/workflows/*.yml`, `sha256sum -c -` verification preceding tarball extraction, exact `==` CI `pip` pins, and valid/protected `.github/dependabot.yml`).
+  - `tests/test_governance_blueprint.py` (3 tests validating `docs/contracts/github-main-ruleset.json` schema and required status checks, starter `.github/CODEOWNERS` portability and Copier `_skip_if_exists` protection, and fail-closed `scripts/verify.py` JSON validation).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_verify_e2e.py` (36 black-box subprocess tests validating `scripts/verify.py` across `--scope hook|unit|integration|all`, `Ruff Python Lint`, Gitleaks invocation/skip, `mise.toml`/`ruff.toml`/`.devcontainer/devcontainer.json` syntax gates, regex `PreToolUse` hooks, and live `.githooks/pre-commit` Git commit blocking end-to-end).
   - `tests/integration/test_pr_governance_e2e.py` (11 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, Phase 1 `## Why / Motivation` prose rules, `specs/changes/archive/` boundaries, changed-file lists, mocked `gh` CLI gating-PR checks, `PORTABILITY_DENYLIST`, and `dependabot[bot]` allowlist/path-fence/opt-out flows).
   - `tests/integration/test_fleet_sync_e2e.py` (3 black-box subprocess tests validating `scripts/fleet_sync.py` in `--mode drift`, `--mode sync --dry-run`, and live `--mode sync` with scoped `GIT_CONFIG_*` auth against a local bare remote).
-  - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled including executable `.githooks/` and `copier update` `_skip_if_exists` preservation including `.github/dependabot.yml`; enforced in CI via `.github/workflows/template-test.yml`).
+  - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled including executable `.githooks/`, `.github/CODEOWNERS`, `docs/contracts/github-main-ruleset.json`, and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
@@ -89,3 +95,4 @@
 - `docs/adr/ADR-0009-fast-hook-verification-scope.md`
 - `docs/adr/ADR-0010-ci-supply-chain-pinning.md`
 - `docs/adr/ADR-0011-editor-agnostic-git-hooks.md`
+- `docs/adr/ADR-0012-github-repository-governance-blueprint.md`
