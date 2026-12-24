@@ -31,6 +31,7 @@ MIN_MOTIVATION_CHARS = 40
 MIN_MOTIVATION_WORDS = 6
 
 PREAMBLE_PREFIXES = ("specs/changes/", "docs/adr/")
+SPEC_ARCHIVE_PREFIX = "specs/changes/archive/"
 HIGHER_SCOPE_TEST_PREFIXES = ("tests/integration/", "tests/e2e/", "tests/security/")
 CAPABILITY_PREFIX = "specs/capabilities/"
 PHASE4_FORBIDDEN_CODE_PREFIXES = ("scripts/", "src/", "app/", "infra/")
@@ -135,6 +136,12 @@ def validate_phase_paths(phase: int, changed_files: list[str]) -> list[str]:
             errors.append(
                 "Phase 1 (Preamble) PRs may only modify files under specs/changes/ or docs/adr/; "
                 f"found disallowed file(s): {', '.join(disallowed)}"
+            )
+        archived = [p for p in files if p.startswith(SPEC_ARCHIVE_PREFIX)]
+        if archived:
+            errors.append(
+                "Phase 1 (Preamble) PRs must create active plans under specs/changes/<slug>.md, "
+                f"not under specs/changes/archive/: {', '.join(archived)}"
             )
     elif phase == 2:
         higher_scope = [p for p in files if p.startswith(HIGHER_SCOPE_TEST_PREFIXES)]
