@@ -89,3 +89,32 @@ def test_fleet_sync_workflow_and_copier_exclusion_contract() -> None:
     assert ".github/workflows/fleet-sync.yml" in copier
     assert "/scripts/fleet_sync.py" in copier
     assert "/docs/runbooks/fleet-copier-sync.md" in copier
+
+
+def test_build_git_auth_env_injects_scoped_helper_and_preserves_existing() -> None:
+    env = fleet_sync.build_git_auth_env({"PATH": "/usr/bin", "GH_TOKEN": "ephemeral-app-token"})
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_CONFIG_COUNT"] == "2"
+    assert env["GIT_CONFIG_KEY_0"] == "credential.https://github.com.helper"
+    assert env["GIT_CONFIG_VALUE_0"] == ""
+    assert env["GIT_CONFIG_KEY_1"] == "credential.https://github.com.helper"
+    assert env["GIT_CONFIG_VALUE_1"] == "!gh auth git-credential"
+    # Token must never be copied into any GIT_CONFIG_VALUE_* entry
+    for key, val in env.items():
+        if key.startswith("GIT_CONFIG_VALUE_"):
+            assert "ephemeral-app-token" not in val
+
+    # Existing GIT_CONFIG_* entries are preserved and appended to
+    existing = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.autocrlf",
+        "GIT_CONFIG_VALUE_0": "false",
+    }
+    merged = fleet_sync.build_git_auth_env(existing)
+    assert merged["GIT_CONFIG_COUNT"] == "3"
+    assert merged["GIT_CONFIG_KEY_0"] == "core.autocrlf"
+    assert merged["GIT_CONFIG_VALUE_0"] == "false"
+    assert merged["GIT_CONFIG_KEY_1"] == "credential.https://github.com.helper"
+    assert merged["GIT_CONFIG_VALUE_1"] == ""
+    assert merged["GIT_CONFIG_KEY_2"] == "credential.https://github.com.helper"
+    assert merged["GIT_CONFIG_VALUE_2"] == "!gh auth git-credential"

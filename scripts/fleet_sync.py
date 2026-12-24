@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from collections.abc import Mapping
 from dataclasses import dataclass
 import json
 import os
@@ -136,8 +137,35 @@ def render_drift_ledger(records: list[DriftRecord], target: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _run_cmd(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+def build_git_auth_env(base_env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Return a subprocess env with scoped GitHub credential auth via `gh`."""
+    env = dict(os.environ if base_env is None else base_env)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        count = int(env.get("GIT_CONFIG_COUNT", "0"))
+        if count < 0:
+            count = 0
+    except ValueError:
+        count = 0
+
+    entries = [
+        ("credential.https://github.com.helper", ""),
+        ("credential.https://github.com.helper", "!gh auth git-credential"),
+    ]
+    for offset, (key, value) in enumerate(entries):
+        idx = count + offset
+        env[f"GIT_CONFIG_KEY_{idx}"] = key
+        env[f"GIT_CONFIG_VALUE_{idx}"] = value
+    env["GIT_CONFIG_COUNT"] = str(count + len(entries))
+    return env
+
+
+def _run_cmd(
+    cmd: list[str],
+    cwd: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
 
 
 def discover_repos(owner: str, topic: str, exclude_repo: str | None = None) -> list[str]:
@@ -244,9 +272,10 @@ def sync_repository(
     if dry_run:
         return f"dry-run: would update to `{target}` on `{branch}` (draft PR)", None
 
+    git_env = build_git_auth_env()
     with tempfile.TemporaryDirectory(prefix="fleet-sync-") as tmp:
         workdir = Path(tmp) / "repo"
-        clone = _run_cmd(["gh", "repo", "clone", repo, str(workdir)])
+        clone = _run_cmd(["gh", "repo", "clone", repo, str(workdir)], env=git_env)
         if clone.returncode != 0:
             detail = clone.stderr.strip() or clone.stdout.strip()
             return f"error: clone failed ({detail})", None
@@ -267,6 +296,7 @@ def sync_repository(
                 str(workdir),
             ],
             cwd=workdir,
+            env=git_env,
         )
         if copier_proc.returncode != 0:
             detail = copier_proc.stderr.strip() or copier_proc.stdout.strip()
@@ -295,7 +325,11 @@ def sync_repository(
         if commit.returncode != 0:
             return f"error: commit failed ({commit.stderr.strip()})", None
 
-        push = _run_cmd(["git", "push", "--force-with-lease", "-u", "origin", branch], cwd=workdir)
+        push = _run_cmd(
+            ["git", "push", "--force-with-lease", "-u", "origin", branch],
+            cwd=workdir,
+            env=git_env,
+        )
         if push.returncode != 0:
             return f"error: push failed ({push.stderr.strip()})", None
 
