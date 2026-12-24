@@ -47,6 +47,8 @@ def _run_governance(
 
     env = os.environ.copy()
     env.pop("PORTABILITY_DENYLIST", None)
+    env.pop("PR_AUTHOR", None)
+    env.pop("ALLOWED_DEPENDENCY_BOTS", None)
     if env_overrides:
         env.update(env_overrides)
 
@@ -234,3 +236,64 @@ def test_pr_governance_e2e_spec_archive_phase1_blocked_and_phase4_allowed(tmp_pa
     )
     assert proc_p4.returncode == 0, proc_p4.stderr
     assert "[PASS] PR governance checks succeeded." in proc_p4.stdout
+
+
+def test_pr_governance_e2e_dependabot_passes_allowed_manifests(tmp_path: Path) -> None:
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "verify.yml").write_text("name: Verify\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text("pytest==8.3.0\n", encoding="utf-8")
+
+    proc = _run_governance(
+        tmp_path,
+        body="Bumps actions/checkout from 6 to 7.",
+        changed_files=[".github/workflows/verify.yml", "requirements.txt"],
+        extra_args=["--verify-gating-pr"],
+        env_overrides={"PR_AUTHOR": "dependabot[bot]"},
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "Allowed dependency bot PR author: dependabot[bot]" in proc.stdout
+    assert "[PASS] PR governance checks succeeded." in proc.stdout
+
+
+def test_pr_governance_e2e_dependabot_blocks_disallowed_paths(tmp_path: Path) -> None:
+    proc = _run_governance(
+        tmp_path,
+        body="Bumps dependency",
+        changed_files=[".github/workflows/verify.yml", "scripts/verify.py"],
+        env_overrides={"PR_AUTHOR": "dependabot[bot]"},
+    )
+    assert proc.returncode == 1
+    assert "scripts/verify.py" in proc.stderr
+
+
+def test_pr_governance_e2e_dependabot_enforces_portability_denylist(tmp_path: Path) -> None:
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "verify.yml").write_text("name: ExampleCorpSecretOwner\n", encoding="utf-8")
+
+    proc = _run_governance(
+        tmp_path,
+        body="Bumps actions/checkout",
+        changed_files=[".github/workflows/verify.yml"],
+        env_overrides={
+            "PR_AUTHOR": "dependabot[bot]",
+            "PORTABILITY_DENYLIST": "examplecorpsecretowner",
+        },
+    )
+    assert proc.returncode == 1
+    assert "Portability violation (Rule 6)" in proc.stderr
+
+
+def test_pr_governance_e2e_dependabot_opt_out_via_none(tmp_path: Path) -> None:
+    proc = _run_governance(
+        tmp_path,
+        body="Bumps actions/checkout",
+        changed_files=[".github/workflows/verify.yml"],
+        env_overrides={
+            "PR_AUTHOR": "dependabot[bot]",
+            "ALLOWED_DEPENDENCY_BOTS": "none",
+        },
+    )
+    assert proc.returncode == 1
+    assert "Slice Phase checkbox" in proc.stderr
