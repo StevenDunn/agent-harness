@@ -44,6 +44,36 @@ PHASE4_BASELINE_EXACT = {
     "docs/SECURITY_CONTROLS.md.jinja",
 }
 PHASE4_BASELINE_PREFIXES = ("specs/capabilities/", "docs/runbooks/", "schemas/")
+DEFAULT_ALLOWED_DEPENDENCY_BOTS = ("dependabot[bot]",)
+DEPENDENCY_BOT_ALLOWED_EXACT = {
+    ".github/dependabot.yml",
+    ".github/dependabot.yaml",
+}
+DEPENDENCY_BOT_ALLOWED_BASENAMES = {
+    "pyproject.toml",
+    "poetry.lock",
+    "uv.lock",
+    "pipfile",
+    "pipfile.lock",
+    "setup.py",
+    "setup.cfg",
+    "package.json",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "go.mod",
+    "go.sum",
+    "cargo.toml",
+    "cargo.lock",
+    ".terraform.lock.hcl",
+    "gemfile",
+    "gemfile.lock",
+    "composer.json",
+    "composer.lock",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+}
 
 
 def normalize_path(path: str) -> str:
@@ -51,6 +81,52 @@ def normalize_path(path: str) -> str:
     while cleaned.startswith("./"):
         cleaned = cleaned[2:]
     return cleaned
+
+
+def parse_allowed_bots(raw: str | None) -> list[str]:
+    if raw is None or not raw.strip():
+        return list(DEFAULT_ALLOWED_DEPENDENCY_BOTS)
+    stripped = raw.strip()
+    if stripped.lower() == "none":
+        return []
+    return [item.strip() for item in stripped.split(",") if item.strip()]
+
+
+def is_allowed_dependency_bot_file(path: str) -> bool:
+    norm = normalize_path(path)
+    if not norm or ".." in Path(norm).parts:
+        return False
+    lower_norm = norm.lower()
+    if lower_norm in DEPENDENCY_BOT_ALLOWED_EXACT:
+        return True
+    if lower_norm.startswith(".github/workflows/") and (
+        lower_norm.endswith(".yml") or lower_norm.endswith(".yaml")
+    ):
+        return True
+    basename = Path(norm).name.lower()
+    if basename in DEPENDENCY_BOT_ALLOWED_BASENAMES:
+        return True
+    if basename.startswith("requirements") and basename.endswith(".txt"):
+        return True
+    if basename.startswith("dockerfile") or basename.endswith(".dockerfile"):
+        return True
+    if basename.endswith(".tf"):
+        return True
+    return False
+
+
+def validate_dependency_bot_paths(changed_files: list[str]) -> list[str]:
+    files = [normalize_path(p) for p in changed_files if p.strip()]
+    if not files:
+        return ["No changed files were provided for governance validation."]
+    disallowed = [p for p in files if not is_allowed_dependency_bot_file(p)]
+    if disallowed:
+        return [
+            "Allowed dependency bot PRs may only modify recognized dependency, CI workflow, "
+            "container, or Terraform manifest files; found disallowed file(s): "
+            f"{', '.join(disallowed)}"
+        ]
+    return []
 
 
 def is_phase4_baseline_file(path: str) -> bool:
@@ -254,55 +330,69 @@ def evaluate_pr_governance(
     verify_gating_pr: bool = False,
     repo: str | None = None,
     gating_checker=verify_gating_pr_merged,
+    pr_author: str = "",
+    allowed_bots: list[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (errors, info_messages)."""
     errors: list[str] = []
     info: list[str] = []
 
-    exception_reason = parse_rule7_exception(body)
-    if exception_reason:
-        info.append(f"Rule 7 exception declared: {exception_reason}")
+    effective_bots = (
+        list(DEFAULT_ALLOWED_DEPENDENCY_BOTS) if allowed_bots is None else allowed_bots
+    )
+    normalized_author = pr_author.strip()
+    is_allowed_bot = bool(normalized_author) and normalized_author.lower() in {
+        bot.lower() for bot in effective_bots
+    }
+
+    if is_allowed_bot:
+        info.append(f"Allowed dependency bot PR author: {normalized_author}")
+        errors.extend(validate_dependency_bot_paths(changed_files))
     else:
-        phases = parse_selected_phases(body)
-        if len(phases) == 0:
-            errors.append(
-                "PR description must select exactly one Slice Phase checkbox "
-                "(`- [x] **Phase 1..4**`) from .github/pull_request_template.md."
-            )
-        elif len(phases) > 1:
-            errors.append(
-                f"PR description selected multiple Slice Phases ({phases}); "
-                "do not bundle phases into a single PR (AGENTS.md Rule 8)."
-            )
+        exception_reason = parse_rule7_exception(body)
+        if exception_reason:
+            info.append(f"Rule 7 exception declared: {exception_reason}")
         else:
-            phase = phases[0]
-            info.append(f"Validated Slice Phase: Phase {phase}")
-            errors.extend(validate_phase_paths(phase, changed_files))
+            phases = parse_selected_phases(body)
+            if len(phases) == 0:
+                errors.append(
+                    "PR description must select exactly one Slice Phase checkbox "
+                    "(`- [x] **Phase 1..4**`) from .github/pull_request_template.md."
+                )
+            elif len(phases) > 1:
+                errors.append(
+                    f"PR description selected multiple Slice Phases ({phases}); "
+                    "do not bundle phases into a single PR (AGENTS.md Rule 8)."
+                )
+            else:
+                phase = phases[0]
+                info.append(f"Validated Slice Phase: Phase {phase}")
+                errors.extend(validate_phase_paths(phase, changed_files))
 
-            if phase == 1:
-                motivation_errors = validate_phase1_motivation(body)
-                if motivation_errors:
-                    errors.extend(motivation_errors)
-                else:
-                    info.append("Validated Phase 1 Why / Motivation prose")
+                if phase == 1:
+                    motivation_errors = validate_phase1_motivation(body)
+                    if motivation_errors:
+                        errors.extend(motivation_errors)
+                    else:
+                        info.append("Validated Phase 1 Why / Motivation prose")
 
-            if phase in (2, 3, 4):
-                gating_prs = parse_gating_prs(body)
-                if not gating_prs:
-                    errors.append(
-                        f"Phase {phase} PRs must reference a merged gating PR (`#<number>`) "
-                        "on the `Gating PR` line of the PR description."
-                    )
-                elif verify_gating_pr:
-                    for pr_num in gating_prs:
-                        is_merged, detail = gating_checker(pr_num, repo=repo)
-                        if not is_merged:
-                            errors.append(
-                                f"Gating PR #{pr_num} is not MERGED (status: {detail}). "
-                                "Merge the gating PR before proceeding (AGENTS.md Rule 8)."
-                            )
-                        else:
-                            info.append(f"Verified gating PR #{pr_num} is MERGED")
+                if phase in (2, 3, 4):
+                    gating_prs = parse_gating_prs(body)
+                    if not gating_prs:
+                        errors.append(
+                            f"Phase {phase} PRs must reference a merged gating PR (`#<number>`) "
+                            "on the `Gating PR` line of the PR description."
+                        )
+                    elif verify_gating_pr:
+                        for pr_num in gating_prs:
+                            is_merged, detail = gating_checker(pr_num, repo=repo)
+                            if not is_merged:
+                                errors.append(
+                                    f"Gating PR #{pr_num} is not MERGED (status: {detail}). "
+                                    "Merge the gating PR before proceeding (AGENTS.md Rule 8)."
+                                )
+                            else:
+                                info.append(f"Verified gating PR #{pr_num} is MERGED")
 
     errors.extend(scan_portability_denylist(changed_files, repo_root, denylist))
     return errors, info
@@ -340,6 +430,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Comma-separated Rule 6 portability denylist (defaults to PORTABILITY_DENYLIST env var).",
     )
     parser.add_argument(
+        "--pr-author",
+        default=None,
+        help="Pull request author login (defaults to PR_AUTHOR env var).",
+    )
+    parser.add_argument(
+        "--allowed-bots",
+        default=None,
+        help=(
+            "Comma-separated allowlisted dependency bot logins, or 'none' to disable "
+            "(defaults to ALLOWED_DEPENDENCY_BOTS env var, then dependabot[bot])."
+        ),
+    )
+    parser.add_argument(
         "--verify-gating-pr",
         action="store_true",
         help="Verify via `gh pr view` that every referenced gating PR is MERGED.",
@@ -369,6 +472,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     denylist = parse_denylist(raw_denylist)
 
+    pr_author = args.pr_author if args.pr_author is not None else os.environ.get("PR_AUTHOR", "")
+    raw_allowed_bots = (
+        args.allowed_bots
+        if args.allowed_bots is not None
+        else os.environ.get("ALLOWED_DEPENDENCY_BOTS")
+    )
+    allowed_bots = parse_allowed_bots(raw_allowed_bots)
+
     errors, info = evaluate_pr_governance(
         body=body,
         changed_files=changed_files,
@@ -376,6 +487,8 @@ def main(argv: list[str] | None = None) -> int:
         denylist=denylist,
         verify_gating_pr=args.verify_gating_pr,
         repo=args.repo,
+        pr_author=pr_author,
+        allowed_bots=allowed_bots,
     )
 
     for line in info:

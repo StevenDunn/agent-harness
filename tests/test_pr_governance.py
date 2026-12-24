@@ -180,8 +180,10 @@ def test_pr_governance_workflow_and_copier_contract() -> None:
     assert "scripts/check_pr_governance.py" in workflow
     assert "--verify-gating-pr" in workflow
     assert "vars.PORTABILITY_DENYLIST" in workflow
-    # Ensure PR body is passed via env rather than interpolated directly into run shell
+    # Ensure PR body and author are passed via env rather than interpolated directly into run shell
     assert "PR_BODY: ${{ github.event.pull_request.body }}" in workflow
+    assert "PR_AUTHOR: ${{ github.event.pull_request.user.login }}" in workflow
+    assert "ALLOWED_DEPENDENCY_BOTS: ${{ vars.ALLOWED_DEPENDENCY_BOTS }}" in workflow
 
     copier = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert "pr-governance.yml" not in copier
@@ -269,3 +271,103 @@ def test_spec_archive_paths_blocked_in_phase1_and_allowed_in_phase4() -> None:
         ],
     )
     assert phase4_errors == []
+
+
+def test_parse_allowed_bots_defaults_override_and_opt_out() -> None:
+    assert check_pr_governance.parse_allowed_bots(None) == ["dependabot[bot]"]
+    assert check_pr_governance.parse_allowed_bots("") == ["dependabot[bot]"]
+    assert check_pr_governance.parse_allowed_bots("   ") == ["dependabot[bot]"]
+    assert check_pr_governance.parse_allowed_bots("none") == []
+    assert check_pr_governance.parse_allowed_bots("NONE") == []
+    assert check_pr_governance.parse_allowed_bots("dependabot[bot], custom-bot[bot]") == [
+        "dependabot[bot]",
+        "custom-bot[bot]",
+    ]
+
+
+def test_dependabot_allowlist_passes_recognized_manifests(tmp_path: Path) -> None:
+    allowed_paths = [
+        ".github/workflows/verify.yml",
+        ".github/dependabot.yml",
+        "requirements.txt",
+        "services/api/requirements-dev.txt",
+        "pyproject.toml",
+        "Dockerfile",
+        "services/api/app.Dockerfile",
+        "infra/envs/dev/versions.tf",
+        "infra/envs/dev/.terraform.lock.hcl",
+        "package.json",
+        "package-lock.json",
+    ]
+    errors, info = check_pr_governance.evaluate_pr_governance(
+        body="Bumps actions/checkout from 6 to 7.",
+        changed_files=allowed_paths,
+        repo_root=tmp_path,
+        denylist=[],
+        verify_gating_pr=True,
+        pr_author="dependabot[bot]",
+    )
+    assert errors == []
+    assert any("Allowed dependency bot PR author: dependabot[bot]" in msg for msg in info)
+
+
+def test_dependabot_allowlist_blocks_disallowed_paths(tmp_path: Path) -> None:
+    for disallowed in [
+        "AGENTS.md",
+        "scripts/verify.py",
+        ".gemini/hooks.json",
+        "docs/SECURITY_CONTROLS.md",
+        ".github/workflows/evil.sh",
+        "../requirements.txt",
+    ]:
+        errors, _ = check_pr_governance.evaluate_pr_governance(
+            body="Bumps dependency",
+            changed_files=[".github/workflows/verify.yml", disallowed],
+            repo_root=tmp_path,
+            denylist=[],
+            pr_author="dependabot[bot]",
+        )
+        assert len(errors) == 1
+        assert disallowed in errors[0]
+
+
+def test_dependabot_allowlist_still_enforces_portability_denylist(tmp_path: Path) -> None:
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    wf_file = wf_dir / "verify.yml"
+    wf_file.write_text("name: forbidden-corp-handle workflow\n", encoding="utf-8")
+
+    errors, info = check_pr_governance.evaluate_pr_governance(
+        body="Bumps actions/checkout",
+        changed_files=[".github/workflows/verify.yml"],
+        repo_root=tmp_path,
+        denylist=["forbidden-corp-handle"],
+        pr_author="dependabot[bot]",
+    )
+    assert any("Allowed dependency bot PR author: dependabot[bot]" in msg for msg in info)
+    assert len(errors) == 1
+    assert "Portability violation (Rule 6)" in errors[0]
+
+
+def test_dependabot_opt_out_and_non_allowlisted_authors_require_phases(tmp_path: Path) -> None:
+    # Opting out via ALLOWED_DEPENDENCY_BOTS=none forces dependabot[bot] through normal Phase 1-4 checks
+    errors, _ = check_pr_governance.evaluate_pr_governance(
+        body="Bumps actions/checkout",
+        changed_files=[".github/workflows/verify.yml"],
+        repo_root=tmp_path,
+        denylist=[],
+        pr_author="dependabot[bot]",
+        allowed_bots=check_pr_governance.parse_allowed_bots("none"),
+    )
+    assert any("Slice Phase checkbox" in err for err in errors)
+
+    # Non-allowlisted bots or human contributors still require Phase 1-4 checkboxes
+    for author in ("renovate[bot]", "platform-engineer"):
+        errors, _ = check_pr_governance.evaluate_pr_governance(
+            body="Bumps actions/checkout",
+            changed_files=[".github/workflows/verify.yml"],
+            repo_root=tmp_path,
+            denylist=[],
+            pr_author=author,
+        )
+        assert any("Slice Phase checkbox" in err for err in errors)
