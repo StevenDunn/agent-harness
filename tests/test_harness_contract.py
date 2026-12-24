@@ -230,7 +230,7 @@ def test_template_test_workflow_contract() -> None:
     text = wf_path.read_text(encoding="utf-8")
     assert "contents: read" in text
     assert "fetch-depth: 0" in text
-    assert "copier>=9.0.0" in text
+    assert "copier==9." in text
     assert "test_copier_template_e2e.py" in text
 
     copier_text = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")

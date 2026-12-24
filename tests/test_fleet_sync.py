@@ -77,7 +77,8 @@ def test_render_drift_ledger_and_sync_pr_body() -> None:
 
 def test_fleet_sync_workflow_and_copier_exclusion_contract() -> None:
     workflow = (REPO_ROOT / ".github/workflows/fleet-sync.yml").read_text(encoding="utf-8")
-    assert "actions/create-github-app-token@v2" in workflow
+    assert "actions/create-github-app-token@" in workflow
+    assert "actions/create-github-app-token@v2" not in workflow
     assert "secrets.FLEET_SYNC_APP_ID" in workflow
     assert "secrets.FLEET_SYNC_APP_PRIVATE_KEY" in workflow
     assert "github.repository_owner" in workflow
