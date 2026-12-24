@@ -18,6 +18,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   ├── devcontainer.json            # Non-root Ubuntu 24.04 Dev Container delegating to mise.toml
 │   └── devcontainer.json.jinja      # Renders project name & conditional Terraform extension
 ├── .github/
+│   ├── dependabot.yml               # Weekly Dependabot updates for pinned GitHub Actions & pip
 │   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
 │       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
@@ -53,7 +54,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
 │       ├── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
 │       ├── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
-│       └── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
+│       ├── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
+│       └── ADR-0010-ci-supply-chain-pinning.md            # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
@@ -103,7 +105,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
@@ -133,7 +135,7 @@ mise run verify-all   # Run all verification gates and higher-scope suites
 
 For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise` and automatically runs `mise trust && mise install`. `mise.toml`, `ruff.toml`, and `.devcontainer/devcontainer.json` are all syntax-checked fail-closed by `scripts/verify.py`.
 
-## Verification Gate
+## Verification Gate & CI Supply-Chain Hardening
 
 `scripts/verify.py` executes cheapest-first and separates sub-second `PostToolUse` checks, file-/function-scoped checks, and higher-scope test suites (`tests/integration/`, `tests/e2e/`, `tests/security/`):
 
@@ -144,7 +146,7 @@ python3 scripts/verify.py --scope integration  # Decoupled integration/e2e/secur
 python3 scripts/verify.py --scope all          # Everything
 ```
 
-Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`.
+Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`. All GitHub Actions across `.github/workflows/*.yml` are pinned to immutable 40-character commit SHAs, Trivy and Gitleaks downloads are verified against official SHA-256 digests (`sha256sum -c -`) prior to extraction, CI `pip` tools are exact-pinned, and starter `.github/dependabot.yml` keeps `github-actions` and `pip` dependencies patched weekly.
 
 ## Automated PR Governance
 
