@@ -3,7 +3,7 @@
 Explain the human-readable motivation — the problem context (from the ADR) and goal (from the spec) — not just a list of files changed. -->
 
 ## Vertical Slice
-- **Feature / Slice:** <!-- Single deployable feature (or link to user-approved exception) -->
+- **Feature / Slice:** <!-- Single deployable feature (independent slices run concurrently on isolated branches from main; or link to user-approved exception) -->
 - **Active Spec / ADR:** <!-- Single slice plan: specs/changes/<slug>.md (created in Phase 1; referenced by Phases 2–4), docs/adr/ADR-NNNN-*.md -->
 - **Gating PR (if Phase 2–4):** <!-- e.g., Requires approval/merge of #<pr-number> -->
 
