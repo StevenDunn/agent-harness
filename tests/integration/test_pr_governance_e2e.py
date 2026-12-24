@@ -201,3 +201,36 @@ def test_pr_governance_e2e_phase1_passes_with_human_readable_motivation(tmp_path
     assert proc.returncode == 0, proc.stderr
     assert "Validated Phase 1 Why / Motivation prose" in proc.stdout
     assert "[PASS] PR governance checks succeeded." in proc.stdout
+
+
+def test_pr_governance_e2e_spec_archive_phase1_blocked_and_phase4_allowed(tmp_path: Path) -> None:
+    phase1_body = (
+        "## Why / Motivation\n"
+        "This change plan explains the problem context and intended outcome for a new vertical slice "
+        "so human reviewers can evaluate design trade-offs before implementation.\n\n"
+        "## Slice Phase\n"
+        "- [x] **Phase 1 — Preamble:** spec\n"
+    )
+    proc_p1 = _run_governance(
+        tmp_path,
+        body=phase1_body,
+        changed_files=["specs/changes/archive/already-done.md"],
+    )
+    assert proc_p1.returncode == 1
+    assert "specs/changes/archive/" in proc_p1.stderr
+
+    phase4_body = (
+        "- **Gating PR (if Phase 2–4):** #10\n"
+        "- [x] **Phase 4 — Contracts & Living Baseline:** docs and archive\n"
+    )
+    proc_p4 = _run_governance(
+        tmp_path,
+        body=phase4_body,
+        changed_files=[
+            "specs/capabilities/agent-harness.md",
+            "specs/changes/feature.md",
+            "specs/changes/archive/feature.md",
+        ],
+    )
+    assert proc_p4.returncode == 0, proc_p4.stderr
+    assert "[PASS] PR governance checks succeeded." in proc_p4.stdout
