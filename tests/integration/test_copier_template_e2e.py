@@ -65,6 +65,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".devcontainer/devcontainer.json",
         ".github/pull_request_template.md",
         ".github/dependabot.yml",
+        ".github/CODEOWNERS",
         ".github/workflows/verify.yml",
         ".github/workflows/higher-scope-tests.yml",
         ".github/workflows/pr-governance.yml",
@@ -74,6 +75,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "scripts/check_pr_governance.py",
         "scripts/verify.py",
         "docs/adr/ADR-0001-harness.md",
+        "docs/contracts/github-main-ruleset.json",
         "skills/terraform-guardrails/SKILL.md",
         "skills/python-fastapi-guardrails/SKILL.md",
         "skills/container-supply-chain-guardrails/SKILL.md",
@@ -120,6 +122,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0009-fast-hook-verification-scope.md",
         "docs/adr/ADR-0010-ci-supply-chain-pinning.md",
         "docs/adr/ADR-0011-editor-agnostic-git-hooks.md",
+        "docs/adr/ADR-0012-github-repository-governance-blueprint.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
@@ -207,6 +210,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     custom_devcontainer = '{"name": "smoke-update-custom", "remoteUser": "vscode"}\n'
     custom_ruff = 'target-version = "py312"\nline-length = 100\n'
     custom_dependabot = 'version: 2\nupdates:\n  - package-ecosystem: "terraform"\n    directory: "/infra"\n'
+    custom_codeowners = "* @example-org/platform-team\n"
 
     (dst / "README.md").write_text(custom_readme, encoding="utf-8")
     (dst / ".gitignore").write_text(custom_gitignore, encoding="utf-8")
@@ -217,6 +221,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     wf_path = dst / ".github" / "workflows" / "higher-scope-tests.yml"
     wf_path.write_text(custom_wf_comment + wf_path.read_text(encoding="utf-8"), encoding="utf-8")
     (dst / ".github" / "dependabot.yml").write_text(custom_dependabot, encoding="utf-8")
+    (dst / ".github" / "CODEOWNERS").write_text(custom_codeowners, encoding="utf-8")
     (dst / "mise.toml").write_text(custom_mise, encoding="utf-8")
     (dst / ".devcontainer").mkdir(exist_ok=True)
     (dst / ".devcontainer" / "devcontainer.json").write_text(custom_devcontainer, encoding="utf-8")
@@ -245,6 +250,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     assert custom_sec_row in (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
     assert custom_wf_comment in wf_path.read_text(encoding="utf-8")
     assert (dst / ".github" / "dependabot.yml").read_text(encoding="utf-8") == custom_dependabot
+    assert (dst / ".github" / "CODEOWNERS").read_text(encoding="utf-8") == custom_codeowners
     assert (dst / "mise.toml").read_text(encoding="utf-8") == custom_mise
     assert (dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8") == custom_devcontainer
     assert (dst / "ruff.toml").read_text(encoding="utf-8") == custom_ruff
