@@ -126,3 +126,117 @@ def test_fleet_sync_e2e_sync_dry_run_plans_without_mutating(tmp_path: Path) -> N
     assert "dry-run: would update to `v0.4.0` on `chore/copier-update-v0.4.0` (draft PR)" in proc.stdout
     assert "up-to-date" in proc.stdout
     assert "skipped (missing .copier-answers.yml)" in proc.stdout
+
+
+def test_fleet_sync_e2e_live_sync_propagates_scoped_git_config_without_mutating_home(
+    tmp_path: Path,
+) -> None:
+    # Seed a local bare remote repository
+    remote_repo = tmp_path / "service-alpha.git"
+    seed_repo = tmp_path / "seed"
+    subprocess.run(["git", "init", "--bare", str(remote_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(remote_repo), str(seed_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=seed_repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=seed_repo, check=True)
+    (seed_repo / ".copier-answers.yml").write_text("_commit: v0.3.0\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=seed_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=seed_repo, check=True, capture_output=True)
+    subprocess.run(["git", "push", "origin", "HEAD"], cwd=seed_repo, check=True, capture_output=True)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    isolated_home = tmp_path / "home"
+    isolated_home.mkdir()
+    copier_env_log = tmp_path / "copier_env.log"
+    pr_create_log = tmp_path / "pr_create.log"
+
+    answers_b64 = base64.b64encode(b"_commit: v0.3.0\n").decode("ascii")
+    gh_stub = bin_dir / "gh"
+    gh_stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "api" ]; then\n'
+        f'  echo "{answers_b64}"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "list" ]; then\n'
+        '  echo "[]"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "$1" = "repo" ] && [ "$2" = "clone" ]; then\n'
+        '  if [ "${GIT_TERMINAL_PROMPT:-}" != "0" ]; then echo "missing GIT_TERMINAL_PROMPT" >&2; exit 3; fi\n'
+        f'  git clone "{remote_repo}" "$4"\n'
+        "  exit $?\n"
+        "fi\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "create" ]; then\n'
+        f'  printf "%s\\n" "$*" > "{pr_create_log}"\n'
+        '  echo "https://github.com/example-org/service-alpha/pull/99"\n'
+        "  exit 0\n"
+        "fi\n"
+        'echo "unexpected gh invocation: $*" >&2\n'
+        "exit 2\n",
+        encoding="utf-8",
+    )
+    gh_stub.chmod(gh_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    copier_stub = bin_dir / "copier"
+    copier_stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, pathlib, sys\n"
+        f"log_path = pathlib.Path({str(copier_env_log)!r})\n"
+        "log_path.write_text(\n"
+        "    f\"PROMPT={os.environ.get('GIT_TERMINAL_PROMPT')}\\n\"\n"
+        "    f\"COUNT={os.environ.get('GIT_CONFIG_COUNT')}\\n\"\n"
+        "    f\"K0={os.environ.get('GIT_CONFIG_KEY_0')}\\n\"\n"
+        "    f\"V0={os.environ.get('GIT_CONFIG_VALUE_0')}\\n\"\n"
+        "    f\"K1={os.environ.get('GIT_CONFIG_KEY_1')}\\n\"\n"
+        "    f\"V1={os.environ.get('GIT_CONFIG_VALUE_1')}\\n\",\n"
+        "    encoding='utf-8',\n"
+        ")\n"
+        "dst = pathlib.Path(sys.argv[-1])\n"
+        "(dst / '.copier-answers.yml').write_text('_commit: v0.4.0\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    copier_stub.chmod(copier_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    env["HOME"] = str(isolated_home)
+    env.pop("GIT_CONFIG_COUNT", None)
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--mode",
+            "sync",
+            "--repos",
+            "example-org/service-alpha",
+            "--target-version",
+            "v0.4.0",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert "opened draft PR on `chore/copier-update-v0.4.0`" in proc.stdout
+
+    # Verify copier subprocess received scoped GIT_CONFIG_* credential helper
+    copier_env_text = copier_env_log.read_text(encoding="utf-8")
+    assert "PROMPT=0" in copier_env_text
+    assert "COUNT=2" in copier_env_text
+    assert "K0=credential.https://github.com.helper" in copier_env_text
+    assert "V1=!gh auth git-credential" in copier_env_text
+
+    # Verify branch was pushed to remote and draft PR was created
+    branches = subprocess.run(
+        ["git", "--git-dir", str(remote_repo), "branch", "--list"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "chore/copier-update-v0.4.0" in branches
+    assert "--draft" in pr_create_log.read_text(encoding="utf-8")
+
+    # Verify global ~/.gitconfig was never created or mutated
+    assert not (isolated_home / ".gitconfig").exists()
