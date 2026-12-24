@@ -62,6 +62,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".claude/settings.json",
         ".devcontainer/devcontainer.json",
         ".github/pull_request_template.md",
+        ".github/dependabot.yml",
         ".github/workflows/verify.yml",
         ".github/workflows/higher-scope-tests.yml",
         ".github/workflows/pr-governance.yml",
@@ -110,6 +111,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0007-fleet-copier-sync.md",
         "docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md",
         "docs/adr/ADR-0009-fast-hook-verification-scope.md",
+        "docs/adr/ADR-0010-ci-supply-chain-pinning.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
@@ -196,6 +198,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     custom_mise = '[tools]\npython = "3.12"\nnode = "22"\n'
     custom_devcontainer = '{"name": "smoke-update-custom", "remoteUser": "vscode"}\n'
     custom_ruff = 'target-version = "py312"\nline-length = 100\n'
+    custom_dependabot = 'version: 2\nupdates:\n  - package-ecosystem: "terraform"\n    directory: "/infra"\n'
 
     (dst / "README.md").write_text(custom_readme, encoding="utf-8")
     (dst / ".gitignore").write_text(custom_gitignore, encoding="utf-8")
@@ -205,6 +208,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
         fh.write(custom_sec_row)
     wf_path = dst / ".github" / "workflows" / "higher-scope-tests.yml"
     wf_path.write_text(custom_wf_comment + wf_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (dst / ".github" / "dependabot.yml").write_text(custom_dependabot, encoding="utf-8")
     (dst / "mise.toml").write_text(custom_mise, encoding="utf-8")
     (dst / ".devcontainer").mkdir(exist_ok=True)
     (dst / ".devcontainer" / "devcontainer.json").write_text(custom_devcontainer, encoding="utf-8")
@@ -232,6 +236,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     assert custom_adr_row in (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
     assert custom_sec_row in (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
     assert custom_wf_comment in wf_path.read_text(encoding="utf-8")
+    assert (dst / ".github" / "dependabot.yml").read_text(encoding="utf-8") == custom_dependabot
     assert (dst / "mise.toml").read_text(encoding="utf-8") == custom_mise
     assert (dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8") == custom_devcontainer
     assert (dst / "ruff.toml").read_text(encoding="utf-8") == custom_ruff
