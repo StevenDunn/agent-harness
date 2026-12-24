@@ -14,6 +14,9 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── hooks.json                   # Pre/post-tool guardrail hooks for agy
 ├── .claude/
 │   └── settings.json                # Mirror permissions & hooks for Claude Code
+├── .githooks/
+│   ├── pre-commit                   # Editor-agnostic Git hook running --scope hook
+│   └── pre-push                     # Editor-agnostic Git hook running --scope unit
 ├── .devcontainer/
 │   ├── devcontainer.json            # Non-root Ubuntu 24.04 Dev Container delegating to mise.toml
 │   └── devcontainer.json.jinja      # Renders project name & conditional Terraform extension
@@ -55,7 +58,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
 │       ├── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
 │       ├── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
-│       └── ADR-0010-ci-supply-chain-pinning.md            # Template-only ADR (excluded by Copier)
+│       ├── ADR-0010-ci-supply-chain-pinning.md            # Template-only ADR (excluded by Copier)
+│       └── ADR-0011-editor-agnostic-git-hooks.md          # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
@@ -128,12 +132,13 @@ git push origin v0.4.0
 
 ```bash
 mise install          # Install pinned python, ruff, gitleaks, trivy (and terraform/tflint when enabled)
+mise run setup-hooks  # Enable editor-agnostic local Git hooks (.githooks/pre-commit & pre-push)
 mise run verify-hook  # Run sub-second PostToolUse hook gates
 mise run verify       # Run default file/function-scoped verification gates
 mise run verify-all   # Run all verification gates and higher-scope suites
 ```
 
-For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise` and automatically runs `mise trust && mise install`. `mise.toml`, `ruff.toml`, and `.devcontainer/devcontainer.json` are all syntax-checked fail-closed by `scripts/verify.py`.
+Without `mise`, enable the same native Git hooks directly via `git config core.hooksPath .githooks`. For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise`, runs `mise trust && mise install`, and activates `.githooks/` automatically. `mise.toml`, `ruff.toml`, and `.devcontainer/devcontainer.json` are all syntax-checked fail-closed by `scripts/verify.py`.
 
 ## Verification Gate & CI Supply-Chain Hardening
 
