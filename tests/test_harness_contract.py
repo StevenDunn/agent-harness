@@ -43,6 +43,7 @@ def test_agents_contract_rules_and_symlinks() -> None:
         "PR 4 — Contracts & Living Baseline:",
         "docs/SECURITY_CONTROLS.md",
         "specs/capabilities/<slice>.md",
+        "specs/changes/archive/",
     ):
         assert expected in text, f"Missing expected contract section: {expected}"
 
@@ -64,6 +65,7 @@ def test_pr_template_declares_all_four_phases() -> None:
         "Phase 2 — Implementation + File/Function-Scoped Tests:",
         "Phase 3 — Higher-Scope Tests:",
         "Phase 4 — Contracts & Living Baseline:",
+        "specs/changes/archive/",
         "docs/SECURITY_CONTROLS.md",
         "python3 scripts/verify.py",
     ):

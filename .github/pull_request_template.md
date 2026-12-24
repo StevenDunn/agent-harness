@@ -11,7 +11,7 @@ Explain the human-readable motivation — the problem context (from the ADR) and
 - [ ] **Phase 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`), ADRs (`docs/adr/`), and design preamble *(gates Phase 2)*
 - [ ] **Phase 2 — Implementation + File/Function-Scoped Tests:** Production code with tightly coupled unit tests, linting, and file-/function-level checks that always run together in CI *(gated on Phase 1; gates Phase 3)*
 - [ ] **Phase 3 — Higher-Scope Tests:** Integration, security, E2E, and other higher-scope tests decoupled from individual files so execution cadence can vary independently *(gated on Phase 2; gates Phase 4)*
-- [ ] **Phase 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts (OpenAPI/JSON schemas, `*.tfvars.example`, `.env.example`, `docs/runbooks/`), and `README.md` *(always required; gated on Phases 1–3)*
+- [ ] **Phase 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts (OpenAPI/JSON schemas, `*.tfvars.example`, `.env.example`, `docs/runbooks/`), `README.md`, and archive completed plan to `specs/changes/archive/<slug>.md` *(always required; gated on Phases 1–3)*
 
 ## Summary
 <!-- Concise summary of what changed -->

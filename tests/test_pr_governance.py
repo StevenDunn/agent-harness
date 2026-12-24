@@ -251,3 +251,21 @@ def test_phase1_requires_human_readable_why_motivation(tmp_path: Path) -> None:
         denylist=[],
     )
     assert errors == []
+
+
+def test_spec_archive_paths_blocked_in_phase1_and_allowed_in_phase4() -> None:
+    phase1_errors = check_pr_governance.validate_phase_paths(
+        1, ["specs/changes/archive/old-feature.md"]
+    )
+    assert len(phase1_errors) == 1
+    assert "specs/changes/archive/" in phase1_errors[0]
+
+    phase4_errors = check_pr_governance.validate_phase_paths(
+        4,
+        [
+            "specs/capabilities/agent-harness.md",
+            "specs/changes/feature.md",
+            "specs/changes/archive/feature.md",
+        ],
+    )
+    assert phase4_errors == []
