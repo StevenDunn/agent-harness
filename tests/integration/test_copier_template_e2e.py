@@ -51,6 +51,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     assert "project_name: smoke-tf" in answers
 
     assert (dst / "AGENTS.md").is_file()
+    assert "Parallel by Default" in (dst / "AGENTS.md").read_text(encoding="utf-8")
     for link_name in ("CLAUDE.md", "GEMINI.md"):
         link_path = dst / link_name
         assert link_path.is_symlink(), f"{link_name} must remain a symlink"
@@ -123,6 +124,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0010-ci-supply-chain-pinning.md",
         "docs/adr/ADR-0011-editor-agnostic-git-hooks.md",
         "docs/adr/ADR-0012-github-repository-governance-blueprint.md",
+        "docs/adr/ADR-0013-parallel-vertical-slices.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
