@@ -60,6 +60,8 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".gitignore",
         ".gemini/hooks.json",
         ".claude/settings.json",
+        ".githooks/pre-commit",
+        ".githooks/pre-push",
         ".devcontainer/devcontainer.json",
         ".github/pull_request_template.md",
         ".github/dependabot.yml",
@@ -77,6 +79,11 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "skills/container-supply-chain-guardrails/SKILL.md",
     ):
         assert (dst / required).is_file(), f"Missing expected copied file: {required}"
+
+    for hook_name in ("pre-commit", "pre-push"):
+        assert (dst / ".githooks" / hook_name).stat().st_mode & 0o111, (
+            f"Copied Git hook must be executable: .githooks/{hook_name}"
+        )
 
     # Rendered sibling .jinja files
     adr_index = (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
@@ -112,6 +119,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md",
         "docs/adr/ADR-0009-fast-hook-verification-scope.md",
         "docs/adr/ADR-0010-ci-supply-chain-pinning.md",
+        "docs/adr/ADR-0011-editor-agnostic-git-hooks.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
