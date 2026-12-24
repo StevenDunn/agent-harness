@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -406,3 +407,49 @@ def test_verify_e2e_ruff_skips_gracefully_when_absent_from_path(tmp_path: Path) 
     proc = _run_verify(tmp_path, extra_env={"PATH": os.pathsep.join(filtered_dirs)})
     assert proc.returncode == 0, proc.stderr
     assert "[skip] Ruff Python Lint: ruff binary not found on PATH (enforced in CI)" in proc.stdout
+
+
+def test_githooks_pre_commit_blocks_secret_and_allows_clean_commit(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / "scripts").mkdir()
+    shutil.copy2(VERIFY_SCRIPT, tmp_path / "scripts" / "verify.py")
+    shutil.copy2(REPO_ROOT / "ruff.toml", tmp_path / "ruff.toml")
+    (tmp_path / ".githooks").mkdir()
+    for hook_name in ("pre-commit", "pre-push"):
+        dst_hook = tmp_path / ".githooks" / hook_name
+        shutil.copy2(REPO_ROOT / ".githooks" / hook_name, dst_hook)
+        dst_hook.chmod(0o755)
+
+    for git_cmd in (
+        ["git", "init"],
+        ["git", "config", "user.name", "Hook Tester"],
+        ["git", "config", "user.email", "hook-tester@example.invalid"],
+        ["git", "config", "core.hooksPath", ".githooks"],
+    ):
+        proc = subprocess.run(git_cmd, cwd=tmp_path, capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
+
+    # Staging a synthetic AWS key must cause git commit to fail closed via .githooks/pre-commit
+    secret_file = tmp_path / "leak.txt"
+    secret_file.write_text("AWS_ACCESS_KEY_ID=" + "AKIA" + "0123456789ABCDEF\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    blocked = subprocess.run(
+        ["git", "commit", "-m", "should fail pre-commit"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert blocked.returncode != 0
+    assert "Secret scan failed" in blocked.stderr
+
+    # Removing the secret allows a clean commit through .githooks/pre-commit
+    secret_file.unlink()
+    (tmp_path / "README.md").write_text("# Clean Repo\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    clean = subprocess.run(
+        ["git", "commit", "-m", "clean commit"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert clean.returncode == 0, clean.stderr
