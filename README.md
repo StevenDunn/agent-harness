@@ -64,7 +64,8 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
 │       ├── ADR-0010-ci-supply-chain-pinning.md            # Template-only ADR (excluded by Copier)
 │       ├── ADR-0011-editor-agnostic-git-hooks.md          # Template-only ADR (excluded by Copier)
-│       └── ADR-0012-github-repository-governance-blueprint.md # Template-only ADR (excluded by Copier)
+│       ├── ADR-0012-github-repository-governance-blueprint.md # Template-only ADR (excluded by Copier)
+│       └── ADR-0013-parallel-vertical-slices.md           # Template-only ADR (excluded by Copier)
 ├── scripts/
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
@@ -82,7 +83,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ## Core Operating Principles
 
 * **Single Root Contract (`AGENTS.md`):** Shared instructions symlinked to `CLAUDE.md` and `GEMINI.md` so both CLIs follow identical rules without duplicating context.
-* **Vertical Slices Only (Rule 7):** Build in vertical slices that each deliver a single deployable feature; exceptions require explicit user approval beforehand.
+* **Vertical Slices Only — Parallel by Default (Rule 7):** Build in vertical slices that each deliver a single deployable feature, working multiple independent slices concurrently on isolated branches from `main` with disjoint file ownership (serializing only explicit file/contract dependencies); exceptions require explicit user approval beforehand.
 * **Phased, Approval-Gated PR Cadence (Rule 8):** Deliver every vertical slice as four sequential draft PRs (never bundled):
   1. **PR 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`) covering all four phases, ADRs (`docs/adr/`), design preamble, and a human-readable `## Why / Motivation` narrative explaining the ADR context and spec goal *(approval gates PR 2)*.
   2. **PR 2 — Implementation + File/Function-Scoped Tests:** Production code with tightly coupled unit tests, linting, and file-/function-level checks that always execute in the same CI/CD workflow *(gated on PR 1; gates PR 3)*.
