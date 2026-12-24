@@ -23,6 +23,7 @@ JSON_CONFIG_FILES = [
     Path(".gemini/hooks.json"),
     Path(".claude/settings.json"),
     Path(".devcontainer/devcontainer.json"),
+    Path("docs/contracts/github-main-ruleset.json"),
 ]
 
 TOML_CONFIG_FILES = [

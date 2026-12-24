@@ -1,0 +1,22 @@
+# Starter CODEOWNERS blueprint (protected via Copier _skip_if_exists).
+# Replace `@<org>/<team>` placeholders with real GitHub team slugs or handles
+# and uncomment the lines below to require code-owner review on protected paths.
+# See docs/runbooks/branch-protection.md for setup instructions.
+
+# Default repository owners
+# * @<org>/<team>
+
+# Agent contract & guardrail control plane
+# /AGENTS.md @<org>/<platform-team>
+# /CLAUDE.md @<org>/<platform-team>
+# /GEMINI.md @<org>/<platform-team>
+# /.github/workflows/ @<org>/<platform-team>
+# /.github/CODEOWNERS @<org>/<platform-team>
+# /.gemini/ @<org>/<platform-team>
+# /.claude/ @<org>/<platform-team>
+# /.githooks/ @<org>/<platform-team>
+# /scripts/ @<org>/<platform-team>
+
+# Security controls & infrastructure
+# /docs/SECURITY_CONTROLS.md @<org>/<security-team>
+# /infra/ @<org>/<platform-team>
