@@ -26,3 +26,7 @@ run = "python3 scripts/verify.py --scope integration"
 [tasks.verify-all]
 description = "Run all verification gates and higher-scope suites"
 run = "python3 scripts/verify.py --scope all"
+
+[tasks.setup-hooks]
+description = "Enable editor-agnostic local Git hooks (.githooks/)"
+run = "git config core.hooksPath .githooks"
