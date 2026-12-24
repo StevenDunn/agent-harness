@@ -31,8 +31,10 @@ jobs:
       - name: Enforce PR governance rules
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PORTABILITY_DENYLIST: ${{ vars.PORTABILITY_DENYLIST }}
+          ALLOWED_DEPENDENCY_BOTS: ${{ vars.ALLOWED_DEPENDENCY_BOTS }}
         run: |
           python3 scripts/check_pr_governance.py \
             --files-file /tmp/pr-changed-files.txt \
