@@ -10,7 +10,7 @@
     "ghcr.io/devcontainers/features/github-cli:2": {},
     "ghcr.io/devcontainers-extra/features/mise:1": {}
   },
-  "postCreateCommand": "mise trust && mise install && python3 -m pip install --quiet pytest",
+  "postCreateCommand": "mise trust && mise install && python3 -m pip install --quiet pytest && ([ -d .git ] && git config core.hooksPath .githooks || true)",
   "customizations": {
     "vscode": {
       "extensions": [

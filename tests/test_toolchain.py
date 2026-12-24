@@ -109,3 +109,32 @@ def test_verify_validates_toml_and_devcontainer_json_fail_closed(
     (tmp_path / ".devcontainer" / "devcontainer.json").write_text('{"remoteUser": "vscode"}\n', encoding="utf-8")
     assert verify.validate_toml_configs() == []
     assert verify.validate_json_configs() == []
+
+
+def test_githooks_are_executable_and_wired_into_mise_and_devcontainer() -> None:
+    pre_commit = REPO_ROOT / ".githooks" / "pre-commit"
+    pre_push = REPO_ROOT / ".githooks" / "pre-push"
+
+    for hook, expected_cmd in (
+        (pre_commit, "python3 scripts/verify.py --scope hook"),
+        (pre_push, "python3 scripts/verify.py"),
+    ):
+        assert hook.is_file(), f"Missing Git hook: {hook}"
+        mode = hook.stat().st_mode
+        assert mode & 0o111, f"Git hook must be executable: {hook}"
+        text = hook.read_text(encoding="utf-8")
+        assert text.startswith("#!/usr/bin/env sh\n")
+        assert "set -eu" in text
+        assert expected_cmd in text
+
+    assert "--scope hook" not in pre_push.read_text(encoding="utf-8")
+
+    mise_cfg = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))
+    assert mise_cfg["tasks"]["setup-hooks"]["run"] == "git config core.hooksPath .githooks"
+    mise_jinja = (REPO_ROOT / "mise.toml.jinja").read_text(encoding="utf-8")
+    assert 'run = "git config core.hooksPath .githooks"' in mise_jinja
+
+    dev_cfg = json.loads((REPO_ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8"))
+    assert "git config core.hooksPath .githooks" in dev_cfg["postCreateCommand"]
+    dev_jinja = (REPO_ROOT / ".devcontainer" / "devcontainer.json.jinja").read_text(encoding="utf-8")
+    assert "git config core.hooksPath .githooks" in dev_jinja
