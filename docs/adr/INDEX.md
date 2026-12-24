@@ -13,3 +13,4 @@
 | [ADR-0009](ADR-0009-fast-hook-verification-scope.md) | Accepted | Sub-Second `PostToolUse` Hook Verification Scope (`--scope hook`) | 2026-12-23 |
 | [ADR-0010](ADR-0010-ci-supply-chain-pinning.md) | Accepted | CI Supply-Chain Pinning & Automated Dependabot Maintenance | 2026-12-24 |
 | [ADR-0011](ADR-0011-editor-agnostic-git-hooks.md) | Accepted | Editor-Agnostic Local Git Hooks (`.githooks/`) | 2026-12-24 |
+| [ADR-0012](ADR-0012-github-repository-governance-blueprint.md) | Accepted | GitHub Repository Governance Blueprint (`CODEOWNERS` & Default-Branch Ruleset) | 2026-12-24 |
