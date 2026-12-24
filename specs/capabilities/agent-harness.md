@@ -44,30 +44,37 @@
 - `_min_copier_version: "9.0.0"`, `_preserve_symlinks: true`.
 - Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`, conditional `mise.toml` via `mise.toml.jinja`, and conditional `.devcontainer/devcontainer.json` via `.devcontainer/devcontainer.json.jinja`.
 - Excludes template-internal artifacts (`copier.yaml`, `.github/workflows/template-test.yml`, `.github/workflows/fleet-sync.yml`, `/scripts/fleet_sync.py`, `/docs/runbooks/fleet-copier-sync.md`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` when `include_terraform` is `false`).
-- Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`.
+- Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`.
 - Smoke-tested on every PR and push to `main` via `.github/workflows/template-test.yml` (template-only, excluded from downstream repos).
 
 ### 7. Central Fleet Copier Sync Orchestrator (Template-Only, Option A)
 - Hosted exclusively in `agent-harness` (`scripts/fleet_sync.py`, `.github/workflows/fleet-sync.yml`, `docs/runbooks/fleet-copier-sync.md`) and excluded from downstream copies.
 - Triggers on `v*` tag pushes, weekly schedule, and `workflow_dispatch` (`mode: drift|sync`, `dry_run`, optional `repos` and `target_version`).
-- Authenticates cross-repo updates via a scoped GitHub App token (`actions/create-github-app-token@v2` with `FLEET_SYNC_APP_ID` / `FLEET_SYNC_APP_PRIVATE_KEY`, never a personal PAT), injects scoped per-subprocess `GIT_CONFIG_*` auth (`credential.https://github.com.helper = !gh auth git-credential`, `GIT_TERMINAL_PROMPT=0`) without mutating `~/.gitconfig`, discovers opted-in repos via dynamic `${{ github.repository_owner }}` + `vars.FLEET_SYNC_TOPIC` (default `agent-harness`), publishes a Markdown drift ledger to `$GITHUB_STEP_SUMMARY`, and opens `--draft` update PRs compatible with downstream `.github/workflows/pr-governance.yml`.
+- Authenticates cross-repo updates via a scoped GitHub App token (SHA-pinned `actions/create-github-app-token` with `FLEET_SYNC_APP_ID` / `FLEET_SYNC_APP_PRIVATE_KEY`, never a personal PAT), injects scoped per-subprocess `GIT_CONFIG_*` auth (`credential.https://github.com.helper = !gh auth git-credential`, `GIT_TERMINAL_PROMPT=0`) without mutating `~/.gitconfig`, discovers opted-in repos via dynamic `${{ github.repository_owner }}` + `vars.FLEET_SYNC_TOPIC` (default `agent-harness`), publishes a Markdown drift ledger to `$GITHUB_STEP_SUMMARY`, and opens `--draft` update PRs compatible with downstream `.github/workflows/pr-governance.yml`.
 
 ### 8. Reproducible Pinned Toolchains (`mise.toml`, `ruff.toml`, & `.devcontainer/devcontainer.json`)
 - `mise.toml` (and Copier sibling `mise.toml.jinja`) acts as the single source of truth for pinned local and container tool versions (`python = "3.12"`, `ruff = "0.17.8"`, `gitleaks = "8.30.1"`, `trivy = "0.77.0"`, conditional `terraform = "1.10"` & `tflint = "0.55"`) kept in verified lockstep with `.github/workflows/verify.yml`, plus `[tasks]` shortcuts (`verify-hook`, `verify`, `verify-integration`, `verify-all`).
 - `ruff.toml` provides a portable Python 3.12 lint baseline (`E`, `F`, `W`, `UP`, `B`, ignoring `E501`) protected by `_skip_if_exists`.
 - `.devcontainer/devcontainer.json` (and Copier sibling `.devcontainer/devcontainer.json.jinja`) provides a strict-JSON Ubuntu 24.04 Dev Container running as non-root `vscode` with `github-cli` and `mise` features and `postCreateCommand` delegating to `mise trust && mise install`.
 
-### 9. Verification Inventory (Template Self-Tests)
+### 9. CI Supply-Chain Hardening & Dependabot (`.github/workflows/*.yml`, `.github/dependabot.yml`)
+- Every `uses:` Action reference across all five workflows is pinned to an immutable 40-character lowercase hex commit SHA (zero floating `@vN` tags).
+- Binary tarball downloads in `.github/workflows/verify.yml` (`trivy_0.77.0_Linux-64bit.tar.gz`, `gitleaks_8.30.1_linux_x64.tar.gz`) download to `/tmp`, verify their official release SHA-256 digests via `sha256sum -c -` prior to `tar -xzf` extraction, and remove temporary archives.
+- CI Python tool installs (`ruff`, `pytest`, `checkov`, `semgrep`, `copier`) use exact `==` version pins.
+- Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` and `pip` and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can add additional ecosystems safely.
+
+### 10. Verification Inventory (Template Self-Tests)
 - **File/Function-Scoped Unit Tests (`--scope unit`):**
   - `tests/test_harness_contract.py` (14 tests covering contract rules, symlinks, PR template, hook parity, `scripts/check_command.py` regex rules, Copier config, starter `.gitignore`, `higher-scope-tests.yml`, `template-test.yml`, Gitleaks gate/CI pin, `--scope` parsing/discovery, and `verify.py` helpers).
   - `tests/test_pr_governance.py` (14 tests covering phase checkbox parsing, phase-to-path boundaries for Phases 1–4 including `specs/changes/archive/`, Phase 1 human-readable `## Why / Motivation` prose validation, gating PR checks, Rule 7 exception auditing, `PORTABILITY_DENYLIST` scanning, `dependabot[bot]` allowlist + manifest path fence + `none` opt-out, and `.github/workflows/pr-governance.yml` contract).
   - `tests/test_fleet_sync.py` (5 tests covering SemVer tag selection, `.copier-answers.yml` parsing, drift classification, Markdown ledger & draft PR body generation, scoped `GIT_CONFIG_*` auth injection, `.github/workflows/fleet-sync.yml` contract, and `copier.yaml` exclusions).
   - `tests/test_toolchain.py` (5 tests covering `mise.toml` / `mise.toml.jinja` CI version lockstep including `ruff`, `ruff.toml` contract, strict-JSON non-root `.devcontainer/devcontainer.json`, Copier `_skip_if_exists` protection, and `scripts/verify.py` TOML/JSON fail-closed validation).
+  - `tests/test_supply_chain.py` (4 tests enforcing 40-char commit SHA pinning across all `.github/workflows/*.yml`, `sha256sum -c -` verification preceding tarball extraction, exact `==` CI `pip` pins, and valid/protected `.github/dependabot.yml`).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_verify_e2e.py` (35 black-box subprocess tests validating `scripts/verify.py` across `--scope hook|unit|integration|all`, `Ruff Python Lint`, Gitleaks invocation/skip, `mise.toml`/`ruff.toml`/`.devcontainer/devcontainer.json` syntax gates, and regex `PreToolUse` hooks end-to-end).
   - `tests/integration/test_pr_governance_e2e.py` (11 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, Phase 1 `## Why / Motivation` prose rules, `specs/changes/archive/` boundaries, changed-file lists, mocked `gh` CLI gating-PR checks, `PORTABILITY_DENYLIST`, and `dependabot[bot]` allowlist/path-fence/opt-out flows).
   - `tests/integration/test_fleet_sync_e2e.py` (3 black-box subprocess tests validating `scripts/fleet_sync.py` in `--mode drift`, `--mode sync --dry-run`, and live `--mode sync` with scoped `GIT_CONFIG_*` auth against a local bare remote).
-  - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
+  - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled and `copier update` `_skip_if_exists` preservation including `.github/dependabot.yml`; enforced in CI via `.github/workflows/template-test.yml`).
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
@@ -79,3 +86,4 @@
 - `docs/adr/ADR-0007-fleet-copier-sync.md`
 - `docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md`
 - `docs/adr/ADR-0009-fast-hook-verification-scope.md`
+- `docs/adr/ADR-0010-ci-supply-chain-pinning.md`
