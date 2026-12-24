@@ -14,7 +14,7 @@
   4. **Least Privilege, Tagging & Safety** (OIDC federation, no static keys, standard `default_tags`)
   5. **Draft Pull Requests** (`--draft` default)
   6. **Portability & No Hardcoded Personal Identity** (generic defaults, dynamic CI context)
-  7. **Vertical Slices Only** (single deployable feature per slice; exceptions require explicit prior approval)
+  7. **Vertical Slices Only (Parallel by Default)** (single deployable feature per slice; independent slices execute concurrently on isolated branches from `main` with disjoint file ownership while per-slice Phase 1→4 gates remain sequential; exceptions require explicit prior approval)
   8. **Phased, Gated PR Cadence** (four sequential, approval-gated draft PRs: Preamble → Implementation + File/Function-Scoped Tests → Higher-Scope Tests → Contracts & Living Baseline)
 
 ### 2. PR Governance Contract (`.github/pull_request_template.md`, `scripts/check_pr_governance.py`, `.github/workflows/pr-governance.yml`)
@@ -96,3 +96,4 @@
 - `docs/adr/ADR-0010-ci-supply-chain-pinning.md`
 - `docs/adr/ADR-0011-editor-agnostic-git-hooks.md`
 - `docs/adr/ADR-0012-github-repository-governance-blueprint.md`
+- `docs/adr/ADR-0013-parallel-vertical-slices.md`
