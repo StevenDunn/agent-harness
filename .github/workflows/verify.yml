@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -32,41 +32,49 @@ jobs:
 
       - name: Set up Terraform
         if: steps.detect.outputs.has_infra == 'true'
-        uses: hashicorp/setup-terraform@v4
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: "~1.10"
           terraform_wrapper: false
 
       - name: Set up TFLint
         if: steps.detect.outputs.has_infra == 'true' && steps.detect.outputs.has_tflint == 'true'
-        uses: terraform-linters/setup-tflint@v6
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
 
       - name: Install Checkov
         if: steps.detect.outputs.has_infra == 'true'
-        run: python3 -m pip install --quiet checkov
+        run: python3 -m pip install --quiet checkov==3.4.16
 
       - name: Install Pytest and App Dependencies
         if: steps.detect.outputs.has_tests == 'true'
         run: |
-          python3 -m pip install --quiet pytest
+          python3 -m pip install --quiet pytest==9.2.0
           if [ -f "requirements.txt" ]; then python3 -m pip install --quiet -r requirements.txt; fi
 
       - name: Install Semgrep
         if: steps.detect.outputs.has_python_app == 'true'
-        run: python3 -m pip install --quiet semgrep
+        run: python3 -m pip install --quiet semgrep==1.190.0
 
       - name: Install Trivy
         if: steps.detect.outputs.has_dockerfile == 'true'
         run: |
-          curl -sSfL https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
-            | tar -xz -C /tmp trivy
+          TRIVY_TARBALL="/tmp/trivy_0.77.0_Linux-64bit.tar.gz"
+          curl -sSfL -o "$TRIVY_TARBALL" \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $TRIVY_TARBALL" | sha256sum -c -
+          tar -xzf "$TRIVY_TARBALL" -C /tmp trivy
           sudo mv /tmp/trivy /usr/local/bin/trivy
+          rm -f "$TRIVY_TARBALL"
 
       - name: Install Gitleaks
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
-            | tar -xz -C /tmp gitleaks
+          GITLEAKS_TARBALL="/tmp/gitleaks_8.30.1_linux_x64.tar.gz"
+          curl -sSfL -o "$GITLEAKS_TARBALL" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $GITLEAKS_TARBALL" | sha256sum -c -
+          tar -xzf "$GITLEAKS_TARBALL" -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f "$GITLEAKS_TARBALL"
 
       - name: Install Ruff
         run: python3 -m pip install --quiet ruff==0.17.8

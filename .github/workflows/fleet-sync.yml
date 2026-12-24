@@ -37,12 +37,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout template repository (full tags)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -61,14 +61,14 @@ jobs:
       - name: Mint scoped GitHub App installation token
         id: app_token
         if: steps.app_creds.outputs.configured == 'true'
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
           app-id: ${{ secrets.FLEET_SYNC_APP_ID }}
           private-key: ${{ secrets.FLEET_SYNC_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
 
       - name: Install Copier v9
-        run: python3 -m pip install --quiet "copier>=9.0.0,<10.0.0"
+        run: python3 -m pip install --quiet copier==9.19.2
 
       - name: Run fleet drift / sync orchestrator
         env:

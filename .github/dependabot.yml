@@ -1,0 +1,16 @@
+# Automated dependency updates for pinned GitHub Actions and Python manifests.
+# Protected via Copier _skip_if_exists so downstream repos can add project ecosystems
+# (e.g., docker, terraform, npm, gomod) without copier update overwriting changes.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
