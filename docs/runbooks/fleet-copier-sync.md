@@ -7,7 +7,7 @@ This runbook describes how to configure and operate `.github/workflows/fleet-syn
 ## 1. Prerequisites
 
 1. Downstream repositories must have a committed `.copier-answers.yml` (created via `copier copy gh:<owner>/agent-harness <repo>`).
-2. Add the GitHub repository topic `agent-harness` (or your custom `FLEET_SYNC_TOPIC` value) to every downstream repository you want included in automated discovery.
+2. Add the GitHub repository topic `agent-harness` (or your custom `FLEET_SYNC_TOPIC` value) to every downstream repository you want included in automated discovery. When authenticated with a GitHub App installation token, `scripts/fleet_sync.py` queries `GET /installation/repositories --paginate` first (discovering both private and public opted-in repositories immediately with zero search-index lag) and falls back automatically to `GET /search/repositories` for non-App personal tokens used locally.
 3. Releases in `agent-harness` must be tagged with SemVer tags (`vX.Y.Z`, e.g., `v0.4.0`).
 
 ## 2. Create a Least-Privilege GitHub App (No Personal PATs)
