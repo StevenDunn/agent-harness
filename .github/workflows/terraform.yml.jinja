@@ -1,0 +1,359 @@
+# Starter Terraform GitOps workflow (protected via Copier _skip_if_exists).
+# Uses split AWS OIDC roles (ADR-0014):
+#   - vars.AWS_PLAN_ROLE_ARN  (read-only: PR plans & daily detect-only drift)
+#   - vars.AWS_APPLY_ROLE_ARN (write: serialized applies on main only)
+#   - vars.TF_STATE_BUCKET    (encrypted S3 remote state bucket)
+#   - vars.AWS_REGION         (defaults to {{ aws_region }})
+name: Terraform Plan, Apply & Drift Detection
+
+{% raw -%}
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/envs/**"
+      - "infra/modules/**"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/envs/**"
+      - "infra/modules/**"
+      - ".github/workflows/terraform.yml"
+  schedule:
+    # Daily detect-only drift check at 14:00 UTC
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'prod' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_WORKING_DIR: "infra/envs/prod"
+  TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
+
+jobs:
+  plan:
+    name: Terraform Plan (PR — Read-Only Role)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check OIDC & state configuration
+        id: config
+        env:
+          AWS_PLAN_ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          if [ -z "$AWS_PLAN_ROLE_ARN" ] || [ -z "$TF_STATE_BUCKET" ] || [ ! -d "$TF_WORKING_DIR" ]; then
+            echo "::warning::Skipping live Terraform plan: set AWS_PLAN_ROLE_ARN, TF_STATE_BUCKET, and populate ${TF_WORKING_DIR}."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure AWS read-only plan credentials via OIDC
+        if: steps.config.outputs.ready == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || '{% endraw %}{{ aws_region }}{% raw %}' }}
+
+      - name: Cache Terraform provider plugins
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: ${{ runner.os }}-terraform-plugins-${{ hashFiles('infra/**/.terraform.lock.hcl', 'infra/**/versions.tf') }}
+          restore-keys: |
+            ${{ runner.os }}-terraform-plugins-
+
+      - name: Ensure Terraform plugin cache directory exists
+        if: steps.config.outputs.ready == 'true'
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+      - name: Set up Terraform
+        if: steps.config.outputs.ready == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "~1.10"
+          terraform_wrapper: false
+
+      - name: Terraform Init & Plan
+        id: plan
+        if: steps.config.outputs.ready == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_KEY: ${{ vars.TF_STATE_KEY || '{% endraw %}{{ project_name }}{% raw %}/prod/terraform.tfstate' }}
+          AWS_REGION: ${{ vars.AWS_REGION || '{% endraw %}{{ aws_region }}{% raw %}' }}
+        run: |
+          terraform -chdir="$TF_WORKING_DIR" init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=${TF_STATE_KEY}" \
+            -backend-config="region=${AWS_REGION}"
+
+          set +e
+          terraform -chdir="$TF_WORKING_DIR" plan -input=false -no-color -detailed-exitcode > /tmp/tfplan.txt 2>&1
+          PLAN_EXIT=$?
+          set -e
+          cat /tmp/tfplan.txt
+          echo "exitcode=${PLAN_EXIT}" >> "$GITHUB_OUTPUT"
+          if [ "$PLAN_EXIT" -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Post sticky Terraform plan comment on PR
+        if: always() && steps.config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PLAN_EXIT: ${{ steps.plan.outputs.exitcode }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+
+          marker = "<!-- agent-harness:terraform-plan -->"
+          pr_num = os.environ["PR_NUMBER"]
+          plan_exit = os.environ.get("PLAN_EXIT", "1")
+          plan_text = Path("/tmp/tfplan.txt").read_text(encoding="utf-8") if Path("/tmp/tfplan.txt").exists() else "(no plan output)"
+          if len(plan_text) > 55000:
+              plan_text = plan_text[:55000] + "\n... (output truncated)"
+
+          status = {"0": "No changes", "2": "Changes pending"}.get(plan_exit, "Plan failed")
+          body = (
+              f"{marker}\n"
+              f"### Terraform Plan (`infra/envs/prod`): **{status}**\n\n"
+              "<details><summary>Show Plan Output</summary>\n\n"
+              "```hcl\n"
+              f"{plan_text}\n"
+              "```\n"
+              "</details>\n"
+          )
+          Path("/tmp/pr-comment.md").write_text(body, encoding="utf-8")
+
+          existing = subprocess.run(
+              ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{pr_num}/comments", "--paginate", "--jq", f'.[] | select(.body | contains("{marker}")) | .id'],
+              capture_output=True, text=True, check=False,
+          ).stdout.strip().splitlines()
+
+          if existing:
+              subprocess.run(
+                  ["gh", "api", "--method", "PATCH", f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/comments/{existing[0]}", "-F", "body=@/tmp/pr-comment.md"],
+                  check=True,
+              )
+          else:
+              subprocess.run(
+                  ["gh", "pr", "comment", pr_num, "--body-file", "/tmp/pr-comment.md"],
+                  check=True,
+              )
+          PY
+
+  apply:
+    name: Terraform Apply (main — Write Role)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check OIDC & state configuration
+        id: config
+        env:
+          AWS_APPLY_ROLE_ARN: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          if [ -z "$AWS_APPLY_ROLE_ARN" ] || [ -z "$TF_STATE_BUCKET" ] || [ ! -d "$TF_WORKING_DIR" ]; then
+            echo "::warning::Skipping live Terraform apply: set AWS_APPLY_ROLE_ARN, TF_STATE_BUCKET, and populate ${TF_WORKING_DIR}."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure AWS write apply credentials via OIDC
+        if: steps.config.outputs.ready == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || '{% endraw %}{{ aws_region }}{% raw %}' }}
+
+      - name: Cache Terraform provider plugins
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: ${{ runner.os }}-terraform-plugins-${{ hashFiles('infra/**/.terraform.lock.hcl', 'infra/**/versions.tf') }}
+          restore-keys: |
+            ${{ runner.os }}-terraform-plugins-
+
+      - name: Ensure Terraform plugin cache directory exists
+        if: steps.config.outputs.ready == 'true'
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+      - name: Set up Terraform
+        if: steps.config.outputs.ready == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "~1.10"
+          terraform_wrapper: false
+
+      - name: Terraform Init & Apply
+        if: steps.config.outputs.ready == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_KEY: ${{ vars.TF_STATE_KEY || '{% endraw %}{{ project_name }}{% raw %}/prod/terraform.tfstate' }}
+          AWS_REGION: ${{ vars.AWS_REGION || '{% endraw %}{{ aws_region }}{% raw %}' }}
+        run: |
+          terraform -chdir="$TF_WORKING_DIR" init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=${TF_STATE_KEY}" \
+            -backend-config="region=${AWS_REGION}"
+
+          terraform -chdir="$TF_WORKING_DIR" apply -input=false -auto-approve
+
+  drift:
+    name: Terraform Drift Detection (Detect-Only — Read-Only Role)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check OIDC & state configuration
+        id: config
+        env:
+          AWS_PLAN_ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          if [ -z "$AWS_PLAN_ROLE_ARN" ] || [ -z "$TF_STATE_BUCKET" ] || [ ! -d "$TF_WORKING_DIR" ]; then
+            echo "::warning::Skipping scheduled drift check: set AWS_PLAN_ROLE_ARN, TF_STATE_BUCKET, and populate ${TF_WORKING_DIR}."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure AWS read-only plan credentials via OIDC
+        if: steps.config.outputs.ready == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || '{% endraw %}{{ aws_region }}{% raw %}' }}
+
+      - name: Cache Terraform provider plugins
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: ${{ runner.os }}-terraform-plugins-${{ hashFiles('infra/**/.terraform.lock.hcl', 'infra/**/versions.tf') }}
+          restore-keys: |
+            ${{ runner.os }}-terraform-plugins-
+
+      - name: Ensure Terraform plugin cache directory exists
+        if: steps.config.outputs.ready == 'true'
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+      - name: Set up Terraform
+        if: steps.config.outputs.ready == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "~1.10"
+          terraform_wrapper: false
+
+      - name: Detect drift (read-only plan)
+        id: drift
+        if: steps.config.outputs.ready == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_KEY: ${{ vars.TF_STATE_KEY || '{% endraw %}{{ project_name }}{% raw %}/prod/terraform.tfstate' }}
+          AWS_REGION: ${{ vars.AWS_REGION || '{% endraw %}{{ aws_region }}{% raw %}' }}
+        run: |
+          terraform -chdir="$TF_WORKING_DIR" init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=${TF_STATE_KEY}" \
+            -backend-config="region=${AWS_REGION}"
+
+          set +e
+          terraform -chdir="$TF_WORKING_DIR" plan -input=false -no-color -detailed-exitcode -out=/tmp/drift.tfplan > /tmp/drift-plan.txt 2>&1
+          PLAN_EXIT=$?
+          set -e
+          cat /tmp/drift-plan.txt
+          if [ "$PLAN_EXIT" -eq 1 ]; then
+            exit 1
+          fi
+
+          if [ "$PLAN_EXIT" -eq 2 ]; then
+            terraform -chdir="$TF_WORKING_DIR" show -json /tmp/drift.tfplan > /tmp/drift-plan.json
+            HAS_RESOURCE_DRIFT=$(python3 -c 'import json; p=json.load(open("/tmp/drift-plan.json")); rc=[c for c in p.get("resource_changes",[]) if c.get("change",{}).get("actions") not in (["no-op"],["read"])]; print("true" if rc else "false")')
+            echo "drifted=${HAS_RESOURCE_DRIFT}" >> "$GITHUB_OUTPUT"
+          else
+            echo "drifted=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open, update, or close drift issue
+        if: steps.config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIFTED: ${{ steps.drift.outputs.drifted }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+
+          title = "[Drift] Terraform infrastructure drift detected"
+          drifted = os.environ.get("DRIFTED") == "true"
+          run_url = os.environ["RUN_URL"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          open_issues = json.loads(
+              subprocess.run(
+                  ["gh", "issue", "list", "--repo", repo, "--state", "open", "--search", f'"{title}" in:title', "--json", "number,title"],
+                  capture_output=True, text=True, check=True,
+              ).stdout
+          )
+          matching = [i["number"] for i in open_issues if i["title"] == title]
+
+          if drifted:
+              plan_text = Path("/tmp/drift-plan.txt").read_text(encoding="utf-8")[:50000]
+              body = (
+                  f"Detect-only scheduled Terraform drift check found resource drift ([workflow run]({run_url})).\n\n"
+                  "<details><summary>Show Drift Plan</summary>\n\n"
+                  "```hcl\n"
+                  f"{plan_text}\n"
+                  "```\n"
+                  "</details>\n"
+              )
+              Path("/tmp/drift-issue.md").write_text(body, encoding="utf-8")
+              if matching:
+                  subprocess.run(["gh", "issue", "comment", str(matching[0]), "--repo", repo, "--body-file", "/tmp/drift-issue.md"], check=True)
+              else:
+                  subprocess.run(["gh", "issue", "create", "--repo", repo, "--title", title, "--body-file", "/tmp/drift-issue.md"], check=True)
+          else:
+              for num in matching:
+                  subprocess.run(
+                      ["gh", "issue", "close", str(num), "--repo", repo, "--comment", f"Drift resolved in [workflow run]({run_url})."],
+                      check=True,
+                  )
+          PY
+{% endraw %}
