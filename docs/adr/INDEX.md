@@ -15,3 +15,4 @@
 | [ADR-0011](ADR-0011-editor-agnostic-git-hooks.md) | Accepted | Editor-Agnostic Local Git Hooks (`.githooks/`) | 2026-12-24 |
 | [ADR-0012](ADR-0012-github-repository-governance-blueprint.md) | Accepted | GitHub Repository Governance Blueprint (`CODEOWNERS` & Default-Branch Ruleset) | 2026-12-24 |
 | [ADR-0013](ADR-0013-parallel-vertical-slices.md) | Accepted | Concurrent Multi-Slice Execution as Default Agent Behavior | 2026-12-24 |
+| [ADR-0014](ADR-0014-oidc-plan-apply-role-split.md) | Accepted | Split Read-Only Plan & Write Apply OIDC Roles for Terraform CI | 2026-12-28 |
