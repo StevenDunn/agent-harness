@@ -49,10 +49,10 @@ jobs:
       - name: Detect GitHub App credentials
         id: app_creds
         env:
-          APP_ID: ${{ secrets.FLEET_SYNC_APP_ID }}
+          APP_CLIENT_ID: ${{ secrets.FLEET_SYNC_APP_CLIENT_ID || secrets.FLEET_SYNC_APP_ID }}
           APP_KEY: ${{ secrets.FLEET_SYNC_APP_PRIVATE_KEY }}
         run: |
-          if [ -n "$APP_ID" ] && [ -n "$APP_KEY" ]; then
+          if [ -n "$APP_CLIENT_ID" ] && [ -n "$APP_KEY" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
@@ -63,7 +63,7 @@ jobs:
         if: steps.app_creds.outputs.configured == 'true'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          app-id: ${{ secrets.FLEET_SYNC_APP_ID }}
+          client-id: ${{ secrets.FLEET_SYNC_APP_CLIENT_ID || secrets.FLEET_SYNC_APP_ID }}
           private-key: ${{ secrets.FLEET_SYNC_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
 
