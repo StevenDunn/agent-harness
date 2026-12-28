@@ -62,7 +62,7 @@
 - Every `uses:` Action reference across all five workflows is pinned to an immutable 40-character lowercase hex commit SHA (zero floating `@vN` tags).
 - Binary tarball downloads in `.github/workflows/verify.yml` (`trivy_0.77.0_Linux-64bit.tar.gz`, `gitleaks_8.30.1_linux_x64.tar.gz`) download to `/tmp`, verify their official release SHA-256 digests via `sha256sum -c -` prior to `tar -xzf` extraction, and remove temporary archives.
 - CI Python tool installs (`ruff`, `pytest`, `checkov`, `semgrep`, `copier`) use exact `==` version pins.
-- Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` and `pip` and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can add additional ecosystems safely.
+- Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` by default (with a commented opt-in `pip` block for repositories that add `requirements.txt` or `pyproject.toml`) and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can enable `pip` or add other ecosystems safely.
 
 ### 10. GitHub Repository Governance Blueprint (`.github/CODEOWNERS`, `docs/contracts/github-main-ruleset.json`, `docs/runbooks/branch-protection.md`)
 - Starter `.github/CODEOWNERS` (commented template with generic `@<org>/<team>` placeholders, protected via `_skip_if_exists`) covers control-plane paths (`AGENTS.md`, `.github/workflows/`, `.github/CODEOWNERS`, `.gemini/`, `.claude/`, `.githooks/`, `scripts/`, `docs/SECURITY_CONTROLS.md`, `infra/`).
