@@ -351,3 +351,21 @@ def test_validate_dockerfile_enforces_hardening(tmp_path: Path, monkeypatch: pyt
         encoding="utf-8",
     )
     assert verify.validate_dockerfile() == []
+
+
+def test_run_cmd_handles_missing_binary_and_strict_tools_env(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    verify = _load_verify_module()
+
+    assert verify.run_cmd("Missing CLI", ["definitely-not-a-real-binary-xyz"]) is False
+    captured = capsys.readouterr()
+    assert "required binary 'definitely-not-a-real-binary-xyz' not found on PATH" in captured.err
+
+    monkeypatch.delenv("VERIFY_STRICT_TOOLS", raising=False)
+    assert verify.is_strict_tools() is False
+    monkeypatch.setenv("VERIFY_STRICT_TOOLS", "true")
+    assert verify.is_strict_tools() is True
+
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
+    assert 'VERIFY_STRICT_TOOLS: "true"' in wf_text
