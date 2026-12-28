@@ -210,6 +210,38 @@ def discover_terraform_roots(infra_dir: Path) -> list[Path]:
     return sorted(set(roots), key=lambda p: p.as_posix())
 
 
+def validate_terraform_lockfiles(infra_dir: Path) -> list[str]:
+    """Enforce .terraform.lock.hcl hygiene: required on roots with required_providers, forbidden in modules/."""
+    if not infra_dir.exists():
+        return []
+
+    errors: list[str] = []
+    modules_dir = infra_dir / "modules"
+    if modules_dir.is_dir():
+        for lockfile in sorted(modules_dir.rglob(".terraform.lock.hcl")):
+            errors.append(
+                f"{lockfile.as_posix()}: reusable modules under infra/modules/ must not commit .terraform.lock.hcl"
+            )
+
+    for root in discover_terraform_roots(infra_dir):
+        declares_providers = False
+        for tf_file in sorted(root.glob("*.tf")):
+            try:
+                content = tf_file.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if re.search(r"\brequired_providers\b", content):
+                declares_providers = True
+                break
+        if declares_providers and not (root / ".terraform.lock.hcl").is_file():
+            errors.append(
+                f"{root.as_posix()}: missing .terraform.lock.hcl for Terraform root declaring required_providers "
+                f"(run: terraform -chdir={root.as_posix()} providers lock -platform=linux_amd64 -platform=darwin_arm64)"
+            )
+
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     tests_dir = Path("tests")
@@ -368,6 +400,15 @@ def main(argv: list[str] | None = None) -> int:
 
     infra_dir = Path("infra")
     if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
+        lockfile_errors = validate_terraform_lockfiles(infra_dir)
+        if lockfile_errors:
+            print("[FAIL] Terraform lockfile validation failed:", file=sys.stderr)
+            for err in lockfile_errors:
+                print(f"  - {err}", file=sys.stderr)
+            if os.getenv("GITHUB_ACTIONS") == "true":
+                print("::error title=Verification Gate Failed::Terraform lockfile validation failed")
+            return 1
+
         if shutil.which("terraform") or strict_tools:
             gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
 
