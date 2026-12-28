@@ -88,6 +88,14 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
             f"Copied Git hook must be executable: .githooks/{hook_name}"
         )
 
+    dependabot_lines = [
+        line.strip()
+        for line in (dst / ".github" / "dependabot.yml").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert '- package-ecosystem: "github-actions"' in dependabot_lines
+    assert not any('package-ecosystem: "pip"' in line for line in dependabot_lines)
+
     # Rendered sibling .jinja files
     adr_index = (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
     assert "ADR-0001-harness.md" in adr_index
