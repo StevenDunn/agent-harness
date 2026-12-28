@@ -369,3 +369,32 @@ def test_run_cmd_handles_missing_binary_and_strict_tools_env(
 
     wf_text = (REPO_ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
     assert 'VERIFY_STRICT_TOOLS: "true"' in wf_text
+
+
+def test_discover_terraform_roots_includes_bootstrap_and_envs_excludes_modules(
+    tmp_path: Path,
+) -> None:
+    verify = _load_verify_module()
+
+    infra = tmp_path / "infra"
+    for rel in (
+        "bootstrap/main.tf",
+        "envs/dev/main.tf",
+        "envs/prod/main.tf",
+        "modules/github_repository/main.tf",
+    ):
+        target = infra / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('terraform { required_version = ">= 1.5.0" }\n', encoding="utf-8")
+
+    roots = [p.relative_to(tmp_path).as_posix() for p in verify.discover_terraform_roots(infra)]
+    assert roots == ["infra/bootstrap", "infra/envs/dev", "infra/envs/prod"]
+
+    # Flat infra/*.tf layout is also discovered
+    flat = tmp_path / "flat_infra"
+    flat.mkdir()
+    (flat / "main.tf").write_text('terraform { required_version = ">= 1.5.0" }\n', encoding="utf-8")
+    assert [p.relative_to(tmp_path).as_posix() for p in verify.discover_terraform_roots(flat)] == [
+        "flat_infra"
+    ]
+
