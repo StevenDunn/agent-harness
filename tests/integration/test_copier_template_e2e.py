@@ -70,6 +70,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".github/workflows/verify.yml",
         ".github/workflows/higher-scope-tests.yml",
         ".github/workflows/pr-governance.yml",
+        ".github/workflows/terraform.yml",
         "mise.toml",
         "ruff.toml",
         "scripts/check_command.py",
@@ -114,11 +115,18 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     assert dev_tf["remoteUser"] == "vscode"
     assert "hashicorp.terraform" in dev_tf["customizations"]["vscode"]["extensions"]
 
+    tf_wf = (dst / ".github" / "workflows" / "terraform.yml").read_text(encoding="utf-8")
+    assert "vars.AWS_PLAN_ROLE_ARN" in tf_wf
+    assert "vars.AWS_APPLY_ROLE_ARN" in tf_wf
+    assert "smoke-tf/prod/terraform.tfstate" in tf_wf
+    assert "us-east-2" in tf_wf
+
     # Excluded template-only files must not leak
     for forbidden_file in (
         "copier.yaml",
         ".github/workflows/template-test.yml",
         ".github/workflows/fleet-sync.yml",
+        ".github/workflows/terraform.yml.jinja",
         "scripts/fleet_sync.py",
         "docs/runbooks/fleet-copier-sync.md",
         "docs/adr/ADR-0002-copier-template-sync.md",
@@ -133,6 +141,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0011-editor-agnostic-git-hooks.md",
         "docs/adr/ADR-0012-github-repository-governance-blueprint.md",
         "docs/adr/ADR-0013-parallel-vertical-slices.md",
+        "docs/adr/ADR-0014-oidc-plan-apply-role-split.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
@@ -173,6 +182,7 @@ def test_copier_copy_with_terraform_disabled(tmp_path: Path) -> None:
     tf_skill_dir = dst / "skills" / "terraform-guardrails"
     if tf_skill_dir.exists():
         assert [p for p in tf_skill_dir.rglob("*") if p.is_file()] == []
+    assert not (dst / ".github" / "workflows" / "terraform.yml").exists()
     assert (dst / "skills" / "python-fastapi-guardrails" / "SKILL.md").is_file()
     assert (dst / "skills" / "container-supply-chain-guardrails" / "SKILL.md").is_file()
 
@@ -216,6 +226,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     custom_adr_row = "| [ADR-0002](ADR-0002-custom.md) | Accepted | Custom Decision | 2026-12-23 |\n"
     custom_sec_row = "| CUSTOM-01 | App | Custom control | Code | Unit |\n"
     custom_wf_comment = "# custom-cadence-marker\n"
+    custom_tf_wf = "name: Custom Terraform Workflow\n"
     custom_mise = '[tools]\npython = "3.12"\nnode = "22"\n'
     custom_devcontainer = '{"name": "smoke-update-custom", "remoteUser": "vscode"}\n'
     custom_ruff = 'target-version = "py312"\nline-length = 100\n'
@@ -230,6 +241,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
         fh.write(custom_sec_row)
     wf_path = dst / ".github" / "workflows" / "higher-scope-tests.yml"
     wf_path.write_text(custom_wf_comment + wf_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (dst / ".github" / "workflows" / "terraform.yml").write_text(custom_tf_wf, encoding="utf-8")
     (dst / ".github" / "dependabot.yml").write_text(custom_dependabot, encoding="utf-8")
     (dst / ".github" / "CODEOWNERS").write_text(custom_codeowners, encoding="utf-8")
     (dst / "mise.toml").write_text(custom_mise, encoding="utf-8")
@@ -259,6 +271,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     assert custom_adr_row in (dst / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
     assert custom_sec_row in (dst / "docs" / "SECURITY_CONTROLS.md").read_text(encoding="utf-8")
     assert custom_wf_comment in wf_path.read_text(encoding="utf-8")
+    assert (dst / ".github" / "workflows" / "terraform.yml").read_text(encoding="utf-8") == custom_tf_wf
     assert (dst / ".github" / "dependabot.yml").read_text(encoding="utf-8") == custom_dependabot
     assert (dst / ".github" / "CODEOWNERS").read_text(encoding="utf-8") == custom_codeowners
     assert (dst / "mise.toml").read_text(encoding="utf-8") == custom_mise
