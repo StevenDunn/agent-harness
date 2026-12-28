@@ -499,3 +499,52 @@ def test_verify_e2e_missing_terraform_and_checkov_skips_locally_and_fails_strict
     assert "[FAIL] Terraform Format: required binary 'terraform' not found on PATH" in strict_proc.stderr
     assert "::error title=Verification Gate Failed::Gate failed: Terraform Format" in strict_proc.stdout
 
+
+def test_verify_e2e_validates_bootstrap_and_envs_roots_excluding_modules(
+    tmp_path: Path,
+) -> None:
+    _seed_minimal_repo(tmp_path)
+    for rel in (
+        "infra/bootstrap/main.tf",
+        "infra/envs/prod/main.tf",
+        "infra/modules/sample/main.tf",
+    ):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('terraform {\n  required_version = ">= 1.5.0"\n}\n', encoding="utf-8")
+
+    isolated_bin = tmp_path / "isolated-bin"
+    isolated_bin.mkdir()
+    os.symlink(sys.executable, isolated_bin / "python3")
+
+    tf_log = tmp_path / "terraform.log"
+    tf_stub = isolated_bin / "terraform"
+    tf_stub.write_text(
+        f"#!/bin/sh\necho \"$*\" >> {tf_log}\nexit 0\n",
+        encoding="utf-8",
+    )
+    tf_stub.chmod(0o755)
+
+    for tool in ("gitleaks", "checkov"):
+        stub = isolated_bin / tool
+        stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        stub.chmod(0o755)
+
+    proc = _run_verify(
+        tmp_path,
+        extra_env={
+            "PATH": str(isolated_bin),
+            "VERIFY_STRICT_TOOLS": "false",
+            "GITHUB_ACTIONS": "false",
+        },
+    )
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    invocations = tf_log.read_text(encoding="utf-8").splitlines()
+    assert "fmt -check -recursive infra" in invocations
+    assert "-chdir=infra/bootstrap init -backend=false -input=false" in invocations
+    assert "-chdir=infra/bootstrap validate" in invocations
+    assert "-chdir=infra/envs/prod init -backend=false -input=false" in invocations
+    assert "-chdir=infra/envs/prod validate" in invocations
+    assert not any("infra/modules" in line for line in invocations)
+
+
