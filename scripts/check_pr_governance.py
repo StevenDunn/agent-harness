@@ -258,7 +258,11 @@ def validate_phase_paths(phase: int, changed_files: list[str]) -> list[str]:
                 "Phase 4 (Contracts & Living Baseline) PRs must not bundle decoupled higher-scope "
                 f"tests (Phase 3): {', '.join(higher_scope)}"
             )
-        runtime_code = [p for p in files if p.startswith(PHASE4_FORBIDDEN_CODE_PREFIXES)]
+        runtime_code = [
+            p
+            for p in files
+            if p.startswith(PHASE4_FORBIDDEN_CODE_PREFIXES) and not is_phase4_baseline_file(p)
+        ]
         if runtime_code:
             errors.append(
                 "Phase 4 (Contracts & Living Baseline) PRs must not bundle runtime implementation "

@@ -371,3 +371,32 @@ def test_dependabot_opt_out_and_non_allowlisted_authors_require_phases(tmp_path:
             pr_author=author,
         )
         assert any("Slice Phase checkbox" in err for err in errors)
+
+
+def test_phase4_allows_example_contracts_under_runtime_prefixes_but_blocks_code() -> None:
+    allowed_errors = check_pr_governance.validate_phase_paths(
+        4,
+        [
+            "specs/capabilities/demo.md",
+            "docs/SECURITY_CONTROLS.md",
+            "infra/envs/prod/terraform.tfvars.example",
+            "app/.env.example",
+            "src/openapi.yaml",
+        ],
+    )
+    assert allowed_errors == []
+
+    blocked_errors = check_pr_governance.validate_phase_paths(
+        4,
+        [
+            "specs/capabilities/demo.md",
+            "infra/envs/prod/terraform.tfvars.example",
+            "infra/envs/prod/main.tf",
+            "app/main.py",
+        ],
+    )
+    assert len(blocked_errors) == 1
+    assert "infra/envs/prod/main.tf" in blocked_errors[0]
+    assert "app/main.py" in blocked_errors[0]
+    assert "terraform.tfvars.example" not in blocked_errors[0]
+
