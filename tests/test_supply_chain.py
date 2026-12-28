@@ -85,10 +85,17 @@ def test_dependabot_config_and_copier_protection() -> None:
     dependabot_path = REPO_ROOT / ".github" / "dependabot.yml"
     assert dependabot_path.is_file()
     text = dependabot_path.read_text(encoding="utf-8")
-    assert "version: 2" in text
-    assert 'package-ecosystem: "github-actions"' in text
-    assert 'package-ecosystem: "pip"' in text
-    assert 'interval: "weekly"' in text
+    active_lines = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert "version: 2" in active_lines
+    assert '- package-ecosystem: "github-actions"' in active_lines
+    assert 'interval: "weekly"' in active_lines
+    # pip must remain commented out by default so repos without requirements.txt/pyproject.toml do not fail Dependabot runs
+    assert not any('package-ecosystem: "pip"' in line for line in active_lines)
+    assert '# - package-ecosystem: "pip"' in text
 
     copier_text = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert '  - ".github/dependabot.yml"' in copier_text
