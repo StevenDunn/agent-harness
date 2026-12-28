@@ -21,7 +21,7 @@ To satisfy `AGENTS.md` Rules 4 and 6, authenticate fleet sync with a dedicated G
    - **Pull requests:** Read & write (open/update `--draft` sync PRs)
    - **Workflows:** Read & write (required when harness upgrades modify `.github/workflows/*.yml`)
    - **Metadata:** Read-only (mandatory default)
-4. Generate a private key (`.pem`) and note the **App ID**.
+4. Note the **Client ID** (or numeric **App ID**) on the **General** page, then open **Credentials → Key pairs → New key** to download a private key (`.pem`).
 5. Install the GitHub App on your account/organization, scoping access strictly to the opted-in downstream repositories (or all opted-in repos managed by the harness).
 
 ## 3. Configure Repository Secrets & Variables on `agent-harness`
@@ -30,11 +30,11 @@ In your `agent-harness` repository (**Settings → Secrets and variables → Act
 
 | Type | Name | Value | Required |
 | :--- | :--- | :--- | :--- |
-| Secret | `FLEET_SYNC_APP_ID` | Numeric GitHub App ID | Required for live `--mode sync` and private repo discovery |
+| Secret | `FLEET_SYNC_APP_CLIENT_ID` | GitHub App Client ID (`Iv...`) — preferred (`FLEET_SYNC_APP_ID` is also supported as a backwards-compatible fallback) | Required for live `--mode sync` and private repo discovery |
 | Secret | `FLEET_SYNC_APP_PRIVATE_KEY` | Full PEM private key contents | Required for live `--mode sync` and private repo discovery |
 | Variable | `FLEET_SYNC_TOPIC` | Topic used to discover downstream repos (default: `agent-harness`) | Optional |
 
-> If `FLEET_SYNC_APP_ID` or `FLEET_SYNC_APP_PRIVATE_KEY` are unset, `.github/workflows/fleet-sync.yml` emits a warning and safely falls back to a read-only drift audit instead of failing tag pushes.
+> If `FLEET_SYNC_APP_CLIENT_ID` / `FLEET_SYNC_APP_ID` or `FLEET_SYNC_APP_PRIVATE_KEY` are unset, `.github/workflows/fleet-sync.yml` emits a warning and safely falls back to a read-only drift audit instead of failing tag pushes.
 
 ## 4. Operating Procedures
 
