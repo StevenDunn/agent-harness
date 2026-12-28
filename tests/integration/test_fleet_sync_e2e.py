@@ -240,3 +240,132 @@ def test_fleet_sync_e2e_live_sync_propagates_scoped_git_config_without_mutating_
 
     # Verify global ~/.gitconfig was never created or mutated
     assert not (isolated_home / ".gitconfig").exists()
+
+
+def test_fleet_sync_e2e_discovers_private_repos_via_installation_api_and_falls_back(
+    tmp_path: Path,
+) -> None:
+    answers_outdated = base64.b64encode(b"_commit: v0.4.0\n").decode("ascii")
+    answers_current = base64.b64encode(b"_commit: v0.5.0\n").decode("ascii")
+
+    # 1) GitHub App installation token path: installation/repositories succeeds (including private repo)
+    app_bin = tmp_path / "app-bin"
+    app_bin.mkdir()
+    app_gh = app_bin / "gh"
+    app_gh.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "api" ]; then\n'
+        '  case "$2" in\n'
+        '    installation/repositories)\n'
+        '      printf \'%s\\n\' \'{"full_name":"example-org/private-service","archived":false,"topics":["agent-harness","internal"]}\'\n'
+        '      printf \'%s\\n\' \'{"full_name":"example-org/agent-harness","archived":false,"topics":["agent-harness"]}\'\n'
+        '      printf \'%s\\n\' \'{"full_name":"example-org/archived-repo","archived":true,"topics":["agent-harness"]}\'\n'
+        '      printf \'%s\\n\' \'{"full_name":"example-org/other-topic","archived":false,"topics":["terraform"]}\'\n'
+        '      printf \'%s\\n\' \'{"full_name":"other-org/foreign-repo","archived":false,"topics":["agent-harness"]}\'\n'
+        "      exit 0\n"
+        "      ;;\n"
+        '    search/repositories*)\n'
+        '      echo "search/repositories should not be called when installation/repositories succeeds" >&2\n'
+        "      exit 99\n"
+        "      ;;\n"
+        '    repos/example-org/private-service/contents/.copier-answers.yml)\n'
+        f'      echo "{answers_outdated}"\n'
+        "      exit 0\n"
+        "      ;;\n"
+        "  esac\n"
+        "fi\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "list" ]; then\n'
+        '  echo "[]"\n'
+        "  exit 0\n"
+        "fi\n"
+        'echo "unexpected gh invocation: $*" >&2\n'
+        "exit 2\n",
+        encoding="utf-8",
+    )
+    app_gh.chmod(app_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    app_env = os.environ.copy()
+    app_env["PATH"] = f"{app_bin}:{app_env.get('PATH', '')}"
+    app_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--mode",
+            "drift",
+            "--owner",
+            "example-org",
+            "--topic",
+            "agent-harness",
+            "--template-repo",
+            "example-org/agent-harness",
+            "--target-version",
+            "v0.5.0",
+        ],
+        capture_output=True,
+        text=True,
+        env=app_env,
+    )
+    assert app_proc.returncode == 0, app_proc.stderr
+    assert "| `example-org/private-service` | `v0.4.0` | `v0.5.0` | `outdated` |" in app_proc.stdout
+    assert "example-org/agent-harness" not in app_proc.stdout
+    assert "archived-repo" not in app_proc.stdout
+    assert "other-topic" not in app_proc.stdout
+    assert "foreign-repo" not in app_proc.stdout
+
+    # 2) Non-App personal token fallback: installation/repositories returns 403 -> falls back to search/repositories
+    user_bin = tmp_path / "user-bin"
+    user_bin.mkdir()
+    user_gh = user_bin / "gh"
+    user_gh.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "api" ]; then\n'
+        '  case "$2" in\n'
+        '    installation/repositories)\n'
+        '      echo "HTTP 403: Resource not accessible by personal access token" >&2\n'
+        "      exit 1\n"
+        "      ;;\n"
+        '    search/repositories*)\n'
+        '      printf "example-org/agent-harness\\nexample-org/public-fallback\\n"\n'
+        "      exit 0\n"
+        "      ;;\n"
+        '    repos/example-org/public-fallback/contents/.copier-answers.yml)\n'
+        f'      echo "{answers_current}"\n'
+        "      exit 0\n"
+        "      ;;\n"
+        "  esac\n"
+        "fi\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "list" ]; then\n'
+        '  echo "[]"\n'
+        "  exit 0\n"
+        "fi\n"
+        'echo "unexpected gh invocation: $*" >&2\n'
+        "exit 2\n",
+        encoding="utf-8",
+    )
+    user_gh.chmod(user_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    user_env = os.environ.copy()
+    user_env["PATH"] = f"{user_bin}:{user_env.get('PATH', '')}"
+    user_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--mode",
+            "drift",
+            "--owner",
+            "example-org",
+            "--topic",
+            "agent-harness",
+            "--template-repo",
+            "example-org/agent-harness",
+            "--target-version",
+            "v0.5.0",
+        ],
+        capture_output=True,
+        text=True,
+        env=user_env,
+    )
+    assert user_proc.returncode == 0, user_proc.stderr
+    assert "| `example-org/public-fallback` | `v0.5.0` | `v0.5.0` | `up-to-date` |" in user_proc.stdout
+    assert "example-org/agent-harness" not in user_proc.stdout
+
