@@ -9,9 +9,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,6 +28,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Cache pip packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-3.12-${{ hashFiles('.github/workflows/verify.yml', 'requirements*.txt', 'pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-3.12-
+
       - name: Detect optional toolchains
         id: detect
         run: |
@@ -29,6 +44,19 @@ jobs:
           if [ -f ".tflint.hcl" ]; then echo "has_tflint=true" >> "$GITHUB_OUTPUT"; else echo "has_tflint=false" >> "$GITHUB_OUTPUT"; fi
           if [ -f "Dockerfile" ]; then echo "has_dockerfile=true" >> "$GITHUB_OUTPUT"; else echo "has_dockerfile=false" >> "$GITHUB_OUTPUT"; fi
           if [ -d "app" ] || [ -d "src" ]; then echo "has_python_app=true" >> "$GITHUB_OUTPUT"; else echo "has_python_app=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Cache Terraform provider plugins
+        if: steps.detect.outputs.has_infra == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: ${{ runner.os }}-terraform-plugins-${{ hashFiles('infra/**/.terraform.lock.hcl', 'infra/**/versions.tf') }}
+          restore-keys: |
+            ${{ runner.os }}-terraform-plugins-
+
+      - name: Ensure Terraform plugin cache directory exists
+        if: steps.detect.outputs.has_infra == 'true'
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
 
       - name: Set up Terraform
         if: steps.detect.outputs.has_infra == 'true'
@@ -40,6 +68,8 @@ jobs:
       - name: Set up TFLint
         if: steps.detect.outputs.has_infra == 'true' && steps.detect.outputs.has_tflint == 'true'
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: "v0.55.0"
 
       - name: Install Checkov
         if: steps.detect.outputs.has_infra == 'true'
