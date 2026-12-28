@@ -297,3 +297,38 @@ def test_pr_governance_e2e_dependabot_opt_out_via_none(tmp_path: Path) -> None:
     )
     assert proc.returncode == 1
     assert "Slice Phase checkbox" in proc.stderr
+
+
+def test_pr_governance_e2e_phase4_allows_tfvars_example_and_blocks_runtime_tf(
+    tmp_path: Path,
+) -> None:
+    phase4_body = (
+        "- **Gating PR (if Phase 2–4):** #10\n"
+        "- [x] **Phase 4 — Contracts & Living Baseline:** contracts and baseline\n"
+    )
+    proc_ok = _run_governance(
+        tmp_path,
+        body=phase4_body,
+        changed_files=[
+            "specs/capabilities/demo.md",
+            "docs/SECURITY_CONTROLS.md",
+            "infra/envs/prod/terraform.tfvars.example",
+            "app/.env.example",
+        ],
+    )
+    assert proc_ok.returncode == 0, proc_ok.stderr
+    assert "[PASS] PR governance checks succeeded." in proc_ok.stdout
+
+    proc_fail = _run_governance(
+        tmp_path,
+        body=phase4_body,
+        changed_files=[
+            "specs/capabilities/demo.md",
+            "infra/envs/prod/terraform.tfvars.example",
+            "infra/envs/prod/main.tf",
+        ],
+    )
+    assert proc_fail.returncode == 1
+    assert "infra/envs/prod/main.tf" in proc_fail.stderr
+    assert "terraform.tfvars.example" not in proc_fail.stderr
+
