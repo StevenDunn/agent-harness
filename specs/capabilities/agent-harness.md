@@ -11,7 +11,7 @@
   1. **Plan Before Edit** (`specs/changes/<slug>.md`)
   2. **Spec & ADR Discipline** (`docs/adr/INDEX.md`, immutable accepted ADRs)
   3. **Fail-Closed Verification** (`python3 scripts/verify.py`)
-  4. **Least Privilege, Tagging & Safety** (OIDC federation, no static keys, standard `default_tags`)
+  4. **Least Privilege, Tagging & Safety** (OIDC federation splitting read-only Plan/Drift `AWS_PLAN_ROLE_ARN` from protected-branch/environment Write Apply `AWS_APPLY_ROLE_ARN`, no static keys, standard `default_tags`)
   5. **Draft Pull Requests** (`--draft` default)
   6. **Portability & No Hardcoded Personal Identity** (generic defaults, dynamic CI context)
   7. **Vertical Slices Only (Parallel by Default)** (single deployable feature per slice; independent slices execute concurrently on isolated branches from `main` with disjoint file ownership while per-slice Phase 1→4 gates remain sequential; exceptions require explicit prior approval)
@@ -37,7 +37,7 @@
 - Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`, handles missing optional CLI binaries (`ruff`, `gitleaks`, `semgrep`, `trivy`, `terraform`, `tflint`, `checkov`) cleanly locally with explicit `[skip]` notices (zero unhandled `FileNotFoundError` tracebacks), and fails closed in CI via `VERIFY_STRICT_TOOLS: "true"` in `.github/workflows/verify.yml`.
 
 ### 5. Progressive-Disclosure Skills (`skills/`)
-- `skills/terraform-guardrails/SKILL.md`: AWS/Terraform IAM, OIDC, S3/SG hardening, Checkov, TFLint, `.terraform.lock.hcl` discipline, portability.
+- `skills/terraform-guardrails/SKILL.md`: AWS/Terraform IAM, split Plan/Apply OIDC roles (`AWS_PLAN_ROLE_ARN` vs. `AWS_APPLY_ROLE_ARN`) with valid `repo:<org>/<repo>:...` `sub` claims, S3/SG hardening, Checkov, TFLint, `.terraform.lock.hcl` discipline, portability.
 - `skills/python-fastapi-guardrails/SKILL.md`: Parameterized SQL, Pydantic `extra="forbid"`, fail-closed config, security headers, Semgrep remediation.
 - `skills/container-supply-chain-guardrails/SKILL.md`: Multi-stage distroless/scratch images, non-root UID, read-only rootfs, `.dockerignore`, `@sha256:` pinning, Syft SBOM, Trivy, Cosign, SLSA.
 
@@ -78,12 +78,14 @@
   - `tests/test_supply_chain.py` (4 tests enforcing 40-char commit SHA pinning across all `.github/workflows/*.yml`, `sha256sum -c -` verification preceding tarball extraction, exact `==` CI `pip` pins, and valid/protected `.github/dependabot.yml`).
   - `tests/test_governance_blueprint.py` (3 tests validating `docs/contracts/github-main-ruleset.json` schema and required status checks, starter `.github/CODEOWNERS` portability and Copier `_skip_if_exists` protection, and fail-closed `scripts/verify.py` JSON validation).
   - `tests/test_terraform_lockfile.py` (2 tests enforcing `.terraform.lock.hcl` presence on Terraform roots with `required_providers`, rejection under `infra/modules/`, and `skills/terraform-guardrails/SKILL.md` documentation).
+  - `tests/test_oidc_split_roles.py` (1 test enforcing split `AWS_PLAN_ROLE_ARN`/`AWS_APPLY_ROLE_ARN` OIDC role rules in `AGENTS.md` and `skills/terraform-guardrails/SKILL.md`, plus rejecting invalid `@ORG_ID`/`@REPO_ID` `sub` claim syntax).
   - `tests/test_starter_terraform_workflow.py` (2 tests validating `.github/workflows/terraform.yml.jinja` 40-char SHA pins, `timeout-minutes: 10`, PR `cancel-in-progress`, split `AWS_PLAN_ROLE_ARN`/`AWS_APPLY_ROLE_ARN` OIDC roles, sticky PR plan comments, serialized `main` apply, detect-only drift, and `copier.yaml` conditional inclusion + `_skip_if_exists` protection).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_verify_e2e.py` (38 black-box subprocess tests validating `scripts/verify.py` across `--scope hook|unit|integration|all`, `Ruff Python Lint`, Gitleaks invocation/skip, graceful local missing-tool skips vs. `VERIFY_STRICT_TOOLS=true` fail-closed CI mode, multi-root Terraform discovery including `infra/bootstrap/`, `mise.toml`/`ruff.toml`/`.devcontainer/devcontainer.json` syntax gates, regex `PreToolUse` hooks, and live `.githooks/pre-commit` Git commit blocking end-to-end).
   - `tests/integration/test_pr_governance_e2e.py` (12 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, Phase 1 `## Why / Motivation` prose rules, `specs/changes/archive/` boundaries, Phase 4 example config contracts under runtime prefixes, changed-file lists, mocked `gh` CLI gating-PR checks, `PORTABILITY_DENYLIST`, and `dependabot[bot]` allowlist/path-fence/opt-out flows).
   - `tests/integration/test_fleet_sync_e2e.py` (4 black-box subprocess tests validating `scripts/fleet_sync.py` in `--mode drift`, `--mode sync --dry-run`, live `--mode sync` with scoped `GIT_CONFIG_*` auth against a local bare remote, and `installation/repositories` private-repo discovery with `search/repositories` fallback).
   - `tests/integration/test_terraform_lockfile_e2e.py` (1 black-box subprocess test verifying `scripts/verify.py` fails closed on missing root `.terraform.lock.hcl` with a GHA `::error::` annotation, passes with valid root lockfile, and fails closed on forbidden module lockfiles).
+  - `tests/integration/test_oidc_split_roles_e2e.py` (1 E2E test verifying Copier renders `AGENTS.md`, `CLAUDE.md`/`GEMINI.md`, and `skills/terraform-guardrails/SKILL.md` with split Plan/Apply OIDC rules and valid `sub` claim syntax intact).
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests exercising `copier copy` with Terraform enabled/disabled including executable `.githooks/`, `.github/CODEOWNERS`, `docs/contracts/github-main-ruleset.json`, opt-in `.github/workflows/terraform.yml`, and `copier update` `_skip_if_exists` preservation; enforced in CI via `.github/workflows/template-test.yml`).
 
 ## Related Decisions
@@ -100,3 +102,4 @@
 - `docs/adr/ADR-0011-editor-agnostic-git-hooks.md`
 - `docs/adr/ADR-0012-github-repository-governance-blueprint.md`
 - `docs/adr/ADR-0013-parallel-vertical-slices.md`
+- `docs/adr/ADR-0014-oidc-plan-apply-role-split.md`
