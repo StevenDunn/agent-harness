@@ -22,7 +22,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── devcontainer.json.jinja      # Renders project name & conditional Terraform extension
 ├── .github/
 │   ├── CODEOWNERS                   # Starter code ownership blueprint (protected via _skip_if_exists)
-│   ├── dependabot.yml               # Weekly Dependabot updates for pinned GitHub Actions & pip
+│   ├── dependabot.yml               # Weekly Dependabot updates for GitHub Actions (opt-in pip)
 │   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
 │   └── workflows/
 │       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
@@ -157,7 +157,7 @@ python3 scripts/verify.py --scope integration  # Decoupled integration/e2e/secur
 python3 scripts/verify.py --scope all          # Everything
 ```
 
-Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`. All GitHub Actions across `.github/workflows/*.yml` are pinned to immutable 40-character commit SHAs, Trivy and Gitleaks downloads are verified against official SHA-256 digests (`sha256sum -c -`) prior to extraction, CI `pip` tools are exact-pinned, and starter `.github/dependabot.yml` keeps `github-actions` and `pip` dependencies patched weekly.
+Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`. All GitHub Actions across `.github/workflows/*.yml` are pinned to immutable 40-character commit SHAs, Trivy and Gitleaks downloads are verified against official SHA-256 digests (`sha256sum -c -`) prior to extraction, CI `pip` tools are exact-pinned, and starter `.github/dependabot.yml` keeps `github-actions` patched weekly (with a commented opt-in `pip` block to uncomment once a repo adds `requirements.txt` or `pyproject.toml`).
 
 ## Automated PR Governance & Server-Side Branch Protection
 
