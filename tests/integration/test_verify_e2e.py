@@ -453,3 +453,49 @@ def test_githooks_pre_commit_blocks_secret_and_allows_clean_commit(tmp_path: Pat
         text=True,
     )
     assert clean.returncode == 0, clean.stderr
+
+
+def test_verify_e2e_missing_terraform_and_checkov_skips_locally_and_fails_strict_ci(
+    tmp_path: Path,
+) -> None:
+    _seed_minimal_repo(tmp_path)
+    tf_root = tmp_path / "infra" / "envs" / "dev"
+    tf_root.mkdir(parents=True)
+    (tf_root / "main.tf").write_text('terraform {\n  required_version = ">= 1.5.0"\n}\n', encoding="utf-8")
+
+    # Build an isolated PATH with python3 and a passing gitleaks stub, but no terraform or checkov
+    isolated_bin = tmp_path / "isolated-bin"
+    isolated_bin.mkdir()
+    os.symlink(sys.executable, isolated_bin / "python3")
+    gitleaks_stub = isolated_bin / "gitleaks"
+    gitleaks_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    gitleaks_stub.chmod(0o755)
+
+    # 1) Local mode (VERIFY_STRICT_TOOLS unset/false): skips missing optional tools cleanly with exit 0
+    local_proc = _run_verify(
+        tmp_path,
+        extra_env={
+            "PATH": str(isolated_bin),
+            "VERIFY_STRICT_TOOLS": "false",
+            "GITHUB_ACTIONS": "false",
+        },
+    )
+    assert local_proc.returncode == 0, local_proc.stderr
+    assert "Traceback" not in local_proc.stderr
+    assert "[skip] Terraform Format/Init/Validate: terraform binary not found on PATH (enforced in CI)" in local_proc.stdout
+    assert "[skip] Checkov Policy: checkov binary not found on PATH (enforced in CI)" in local_proc.stdout
+
+    # 2) Strict CI mode (VERIFY_STRICT_TOOLS=true): fails closed with clean error and GHA annotation (no traceback)
+    strict_proc = _run_verify(
+        tmp_path,
+        extra_env={
+            "PATH": str(isolated_bin),
+            "VERIFY_STRICT_TOOLS": "true",
+            "GITHUB_ACTIONS": "true",
+        },
+    )
+    assert strict_proc.returncode == 1
+    assert "Traceback" not in strict_proc.stderr
+    assert "[FAIL] Terraform Format: required binary 'terraform' not found on PATH" in strict_proc.stderr
+    assert "::error title=Verification Gate Failed::Gate failed: Terraform Format" in strict_proc.stdout
+
