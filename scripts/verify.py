@@ -183,6 +183,33 @@ def run_gates(gates: list[tuple[str, list[str]]]) -> int:
     return 0
 
 
+def discover_terraform_roots(infra_dir: Path) -> list[Path]:
+    """Discover standalone Terraform root directories under ``infra/`` (excluding ``modules/``)."""
+    if not infra_dir.exists():
+        return []
+
+    roots: list[Path] = []
+    if any(infra_dir.glob("*.tf")):
+        roots.append(infra_dir)
+
+    envs_dir = infra_dir / "envs"
+    if envs_dir.is_dir():
+        for env_dir in sorted(envs_dir.iterdir()):
+            if env_dir.is_dir() and not env_dir.name.startswith(".") and any(env_dir.glob("*.tf")):
+                roots.append(env_dir)
+
+    for child in sorted(infra_dir.iterdir()):
+        if (
+            child.is_dir()
+            and child.name not in {"envs", "modules"}
+            and not child.name.startswith(".")
+            and any(child.glob("*.tf"))
+        ):
+            roots.append(child)
+
+    return sorted(set(roots), key=lambda p: p.as_posix())
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     tests_dir = Path("tests")
@@ -344,14 +371,13 @@ def main(argv: list[str] | None = None) -> int:
         if shutil.which("terraform") or strict_tools:
             gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
 
-            envs_dir = infra_dir / "envs"
-            if envs_dir.exists():
-                tf_roots = sorted(p for p in envs_dir.iterdir() if p.is_dir() and any(p.glob("*.tf")))
-            else:
-                tf_roots = [infra_dir] if any(infra_dir.glob("*.tf")) else []
-
-            for root in tf_roots:
-                gates.append((f"Terraform Init ({root})", ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"]))
+            for root in discover_terraform_roots(infra_dir):
+                gates.append(
+                    (
+                        f"Terraform Init ({root})",
+                        ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"],
+                    )
+                )
                 gates.append((f"Terraform Validate ({root})", ["terraform", f"-chdir={root}", "validate"]))
         else:
             print("[skip] Terraform Format/Init/Validate: terraform binary not found on PATH (enforced in CI)")
