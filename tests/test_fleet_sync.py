@@ -122,3 +122,63 @@ def test_build_git_auth_env_injects_scoped_helper_and_preserves_existing() -> No
     assert merged["GIT_CONFIG_VALUE_1"] == ""
     assert merged["GIT_CONFIG_KEY_2"] == "credential.https://github.com.helper"
     assert merged["GIT_CONFIG_VALUE_2"] == "!gh auth git-credential"
+
+
+def test_discover_repos_prefers_installation_repositories_and_filters(monkeypatch) -> None:
+    import json
+    import subprocess
+
+    calls: list[list[str]] = []
+    payload_lines = [
+        json.dumps({"full_name": "Example-Org/private-service", "archived": False, "topics": ["Agent-Harness", "aws"]}),
+        json.dumps({"full_name": "example-org/agent-harness", "archived": False, "topics": ["agent-harness"]}),
+        json.dumps({"full_name": "example-org/archived-repo", "archived": True, "topics": ["agent-harness"]}),
+        json.dumps({"full_name": "example-org/untagged-repo", "archived": False, "topics": ["terraform"]}),
+        json.dumps({"full_name": "other-org/foreign-repo", "archived": False, "topics": ["agent-harness"]}),
+        json.dumps({"full_name": "example-org/public-service", "archived": False, "topics": ["agent-harness"]}),
+    ]
+
+    def fake_run_cmd(cmd: list[str], cwd=None, env=None) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(payload_lines) + "\n", stderr="")
+
+    monkeypatch.setattr(fleet_sync, "_run_cmd", fake_run_cmd)
+    repos = fleet_sync.discover_repos(
+        owner="example-org",
+        topic="agent-harness",
+        exclude_repo="example-org/agent-harness",
+    )
+    assert repos == ["Example-Org/private-service", "example-org/public-service"]
+    assert len(calls) == 1
+    assert "installation/repositories" in calls[0]
+
+
+def test_discover_repos_falls_back_to_search_for_non_app_token(monkeypatch) -> None:
+    import subprocess
+
+    calls: list[list[str]] = []
+
+    def fake_run_cmd(cmd: list[str], cwd=None, env=None) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        if "installation/repositories" in cmd:
+            return subprocess.CompletedProcess(
+                cmd, 1, stdout="", stderr="gh: Resource not accessible by personal access token (HTTP 403)"
+            )
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            stdout="example-org/agent-harness\nexample-org/demo-service\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(fleet_sync, "_run_cmd", fake_run_cmd)
+    repos = fleet_sync.discover_repos(
+        owner="example-org",
+        topic="agent-harness",
+        exclude_repo="example-org/agent-harness",
+    )
+    assert repos == ["example-org/demo-service"]
+    assert len(calls) == 2
+    assert "installation/repositories" in calls[0]
+    assert any(arg.startswith("search/repositories?") for arg in calls[1])
+

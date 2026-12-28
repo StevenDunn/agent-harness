@@ -168,7 +168,69 @@ def _run_cmd(
     return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
 
 
+def discover_installation_repos(
+    owner: str,
+    topic: str,
+    exclude_repo: str | None = None,
+) -> list[str] | None:
+    """Discover opted-in repos via the GitHub App installation endpoint.
+
+    Returns ``None`` when the active token cannot query ``installation/repositories``
+    (for example, a personal user token used locally), allowing ``discover_repos``
+    to fall back to ``search/repositories``.
+    """
+    proc = _run_cmd(
+        [
+            "gh",
+            "api",
+            "installation/repositories",
+            "--paginate",
+            "--jq",
+            ".repositories[] | {full_name, archived, topics}",
+        ]
+    )
+    if proc.returncode != 0:
+        return None
+
+    owner_lower = owner.lower()
+    topic_lower = topic.lower()
+    excluded = exclude_repo.lower() if exclude_repo else None
+    repos: list[str] = []
+    for raw_line in proc.stdout.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("archived"):
+            continue
+        full_name = str(entry.get("full_name") or "").strip()
+        if "/" not in full_name:
+            continue
+        repo_owner = full_name.split("/", 1)[0].lower()
+        if repo_owner != owner_lower:
+            continue
+        topics = entry.get("topics") or []
+        if not isinstance(topics, list):
+            continue
+        if topic_lower not in {str(t).lower() for t in topics}:
+            continue
+        if excluded and full_name.lower() == excluded:
+            continue
+        if full_name not in repos:
+            repos.append(full_name)
+    return sorted(repos)
+
+
 def discover_repos(owner: str, topic: str, exclude_repo: str | None = None) -> list[str]:
+    installed = discover_installation_repos(owner, topic, exclude_repo=exclude_repo)
+    if installed is not None:
+        return installed
+
     query = f"user:{owner}+topic:{topic}+archived:false"
     proc = _run_cmd(
         [
