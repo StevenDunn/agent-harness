@@ -2,26 +2,14 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
-CONSTANTS_SCRIPT = REPO_ROOT / "scripts" / "_harness_constants.py"
+from _e2e_helpers import run_verify, seed_minimal_repo
 
 
 def _seed_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
-    (repo / "docs" / "adr").mkdir(parents=True)
-    (repo / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
-    (repo / "scripts").mkdir(parents=True)
-    shutil.copy2(VERIFY_SCRIPT, repo / "scripts" / "verify.py")
-    shutil.copy2(CONSTANTS_SCRIPT, repo / "scripts" / "_harness_constants.py")
-    shutil.copy2(REPO_ROOT / "ruff.toml", repo / "ruff.toml")
-    return repo
+    return seed_minimal_repo(tmp_path / "repo", copy_scripts=True)
 
 
 def _run_verify(
@@ -29,19 +17,10 @@ def _run_verify(
     *args: str,
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env.pop("VERIFY_STRICT_TOOLS", None)
-    env.pop("GITHUB_ACTIONS", None)
+    overrides: dict[str, str | None] = {"GITHUB_ACTIONS": None}
     if extra_env:
-        env.update(extra_env)
-    return subprocess.run(
-        [sys.executable, "scripts/verify.py", *args],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+        overrides.update(extra_env)
+    return run_verify(repo, *args, env_overrides=overrides)
 
 
 def test_harness_toml_e2e_runs_extra_gates_and_validates_extra_configs(tmp_path: Path) -> None:

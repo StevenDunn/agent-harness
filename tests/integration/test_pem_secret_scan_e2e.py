@@ -8,13 +8,11 @@ import shutil
 import subprocess
 import sys
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
+from _e2e_helpers import REPO_ROOT, VERIFY_SCRIPT, seed_minimal_repo
 
 
 def _seed_minimal_repo(tmp_path: Path) -> None:
-    (tmp_path / "docs" / "adr").mkdir(parents=True)
-    (tmp_path / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
+    seed_minimal_repo(tmp_path)
     shutil.copy(REPO_ROOT / "ruff.toml", tmp_path / "ruff.toml")
 
 

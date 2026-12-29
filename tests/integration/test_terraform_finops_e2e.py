@@ -2,40 +2,18 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
+from _e2e_helpers import run_verify, seed_minimal_repo
 
 
 def _init_temp_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
-    (repo / "docs" / "adr").mkdir(parents=True)
-    (repo / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
-    (repo / "scripts").mkdir(parents=True)
-    shutil.copy2(VERIFY_SCRIPT, repo / "scripts" / "verify.py")
-    shutil.copy2(REPO_ROOT / "scripts" / "_harness_constants.py", repo / "scripts" / "_harness_constants.py")
-    shutil.copy2(REPO_ROOT / "ruff.toml", repo / "ruff.toml")
-    return repo
+    return seed_minimal_repo(tmp_path / "repo", copy_scripts=True)
 
 
 def _run_verify(repo: Path, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env.pop("VERIFY_STRICT_TOOLS", None)
-    if extra_env:
-        env.update(extra_env)
-    return subprocess.run(
-        [sys.executable, "scripts/verify.py"],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return run_verify(repo, env_overrides=extra_env)
 
 
 def test_verify_finops_e2e_fails_closed_with_gha_annotation_and_passes_when_clean(tmp_path: Path) -> None:

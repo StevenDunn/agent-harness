@@ -7,13 +7,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
+from _e2e_helpers import REPO_ROOT, VERIFY_SCRIPT, run_verify, seed_minimal_repo
 
 
 def _seed_repo(root: Path) -> Path:
-    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
-    (root / "docs" / "adr" / "INDEX.md").write_text("# ADRs\n", encoding="utf-8")
+    seed_minimal_repo(root)
     (root / ".gemini").mkdir(exist_ok=True)
     (root / ".claude").mkdir(exist_ok=True)
     (root / ".gemini" / "hooks.json").write_text(
@@ -32,16 +30,14 @@ def _seed_repo(root: Path) -> Path:
 
 
 def _run_verify(cwd: Path, isolated_bin: Path) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["PATH"] = str(isolated_bin)
-    env["VERIFY_STRICT_TOOLS"] = "false"
-    env["GITHUB_ACTIONS"] = "true"
-    return subprocess.run(
-        [sys.executable, str(VERIFY_SCRIPT)],
-        cwd=cwd,
-        env=env,
-        capture_output=True,
-        text=True,
+    return run_verify(
+        cwd,
+        script_path=VERIFY_SCRIPT,
+        env_overrides={
+            "PATH": str(isolated_bin),
+            "VERIFY_STRICT_TOOLS": "false",
+            "GITHUB_ACTIONS": "true",
+        },
     )
 
 
