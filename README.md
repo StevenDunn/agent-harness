@@ -39,7 +39,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       └── SKILL.md
 ├── specs/
 │   ├── capabilities/                # Living system baselines (template-only excluded by Copier)
-│   │   └── agent-harness.md
+│   │   └── INDEX.md
 │   └── changes/                     # Active delta specs & execution plans (template-only excluded)
 │       └── archive/                 # Completed slice plans archived in Phase 4
 ├── docs/
