@@ -53,6 +53,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check OIDC & state configuration
         id: config
@@ -181,11 +183,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.ref }}
           path: base
+          persist-credentials: false
 
       - name: Checkout head branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: head
+          persist-credentials: false
 
       - name: Set up Infracost
         uses: infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17 # v5.0.2
@@ -276,6 +280,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check OIDC & state configuration
         id: config
@@ -381,6 +387,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check OIDC & state configuration
         id: config
