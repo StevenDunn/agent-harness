@@ -68,9 +68,14 @@ def test_starter_terraform_workflow_prod_environment_and_configurable_working_di
     # All 4 jobs declare configurable job-level TF_WORKING_DIR
     assert text.count("TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}") == 4
 
-    # Apply job targets protected GitHub Environment 'prod' (ADR-0014)
+    # Broad infra/** path trigger supports non-envs/ TF_WORKING_DIR roots
+    assert text.count('- "infra/**"') == 2
+    assert "infra/envs/**" not in text
+
+    # Apply job targets protected GitHub Environment 'prod' (ADR-0014) and writes step summary
     apply_section = text.split("  apply:", 1)[1].split("  drift:", 1)[0]
     assert "environment: prod" in apply_section
+    assert "GITHUB_STEP_SUMMARY" in apply_section
 
 
 def test_copier_yaml_gates_and_protects_starter_terraform_workflow() -> None:
