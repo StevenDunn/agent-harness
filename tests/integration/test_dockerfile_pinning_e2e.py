@@ -2,40 +2,22 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
+from _e2e_helpers import run_verify, seed_minimal_repo
+
 VALID_DIGEST = "b" * 64
 
 
 def _seed_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
-    (repo / "docs" / "adr").mkdir(parents=True)
-    (repo / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
-    (repo / "scripts").mkdir(parents=True)
-    shutil.copy2(VERIFY_SCRIPT, repo / "scripts" / "verify.py")
-    shutil.copy2(REPO_ROOT / "scripts" / "_harness_constants.py", repo / "scripts" / "_harness_constants.py")
-    shutil.copy2(REPO_ROOT / "ruff.toml", repo / "ruff.toml")
+    repo = seed_minimal_repo(tmp_path / "repo", copy_scripts=True)
     (repo / ".dockerignore").write_text(".git\n", encoding="utf-8")
     return repo
 
 
 def _run_verify(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env.pop("VERIFY_STRICT_TOOLS", None)
-    return subprocess.run(
-        [sys.executable, "scripts/verify.py", *args],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return run_verify(repo, *args)
 
 
 def test_verify_dockerfile_digest_pinning_e2e_hook_and_unit(tmp_path: Path) -> None:
