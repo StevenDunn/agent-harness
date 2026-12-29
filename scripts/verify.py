@@ -13,6 +13,19 @@ import subprocess
 import sys
 import tomllib
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _harness_constants import (  # noqa: E402
+    ADR_INDEX_PATH,
+    DECOUPLED_TEST_DIRS,
+    HOOK_SCOPE,
+    REQUIRED_AWS_DEFAULT_TAGS,
+    SKIP_DIRS,
+    VERIFY_SCOPES,
+)
+
 SECRET_PATTERNS = [
     re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}"),
     re.compile(r"(?i)aws_secret_access_key\s*=\s*['\"][^'\"]+['\"]"),
@@ -20,8 +33,6 @@ SECRET_PATTERNS = [
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
     re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
 ]
-
-SKIP_DIRS = {".git", ".terraform", "__pycache__", ".venv"}
 
 JSON_CONFIG_FILES = [
     Path(".gemini/hooks.json"),
@@ -35,8 +46,6 @@ TOML_CONFIG_FILES = [
     Path("ruff.toml"),
 ]
 
-DECOUPLED_TEST_DIRS = ("integration", "e2e", "security")
-
 ROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+(?:root|0)(?::\S*)?(?:\s+#.*)?$")
 NONROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+\S+")
 
@@ -45,7 +54,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Deterministic fail-closed verification gate.")
     parser.add_argument(
         "--scope",
-        choices=("hook", "unit", "integration", "all"),
+        choices=VERIFY_SCOPES,
         default="unit",
         help=(
             "Test execution scope: 'hook' (sub-second PostToolUse checks only), "
@@ -316,7 +325,6 @@ def validate_terraform_lockfiles(infra_dir: Path) -> list[str]:
     return errors
 
 
-REQUIRED_AWS_DEFAULT_TAGS = ("Project", "Environment", "ManagedBy", "Owner")
 PROVIDER_AWS_RE = re.compile(r'^\s*provider\s+"aws"\s*\{')
 CW_LOG_GROUP_RE = re.compile(r'^\s*resource\s+"aws_cloudwatch_log_group"\s+"[^"]+"\s*\{')
 GP2_VOLUME_RE = re.compile(r'\b(?:volume_type|storage_type)\s*=\s*"gp2"')
@@ -467,7 +475,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     gates: list[tuple[str, list[str]]] = [
-        ("ADR Index Check", ["python3", "-c", "assert __import__('pathlib').Path('docs/adr/INDEX.md').exists()"]),
+        ("ADR Index Check", ["python3", "-c", f"assert __import__('pathlib').Path({ADR_INDEX_PATH.as_posix()!r}).exists()"]),
     ]
 
     if has_python_files():
@@ -476,7 +484,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print("[skip] Ruff Python Lint: ruff binary not found on PATH (enforced in CI)")
 
-    if args.scope == "hook":
+    if args.scope == HOOK_SCOPE:
         infra_dir = Path("infra")
         if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
             if shutil.which("terraform") or strict_tools:
