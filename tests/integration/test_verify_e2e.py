@@ -549,3 +549,44 @@ def test_verify_e2e_validates_bootstrap_and_envs_roots_excluding_modules(
     assert not any("infra/modules" in line for line in invocations)
 
 
+def test_check_command_e2e_blocks_rule7_approved_self_labeling() -> None:
+    check_cmd = REPO_ROOT / "scripts" / "check_command.py"
+
+    # Gemini PreToolUse blocks gh pr edit --add-label rule-7-approved with exit code 2
+    env_bad = os.environ.copy()
+    env_bad["TOOL_INPUT"] = "gh pr edit 42 --add-label rule-7-approved"
+    proc_gemini = subprocess.run(
+        [sys.executable, str(check_cmd), "--gemini"],
+        capture_output=True,
+        text=True,
+        env=env_bad,
+    )
+    assert proc_gemini.returncode == 2
+    assert "rule-7-approved" in proc_gemini.stderr
+
+    # Claude PreToolUse blocks gh api .../labels with rule-7-approved with exit code 2
+    claude_payload = (
+        '{"tool_input": {"command": "gh api repos/org/repo/issues/42/labels -f labels[]=rule-7-approved"}}'
+    )
+    proc_claude = subprocess.run(
+        [sys.executable, str(check_cmd), "--claude"],
+        input=claude_payload,
+        capture_output=True,
+        text=True,
+    )
+    assert proc_claude.returncode == 2
+    assert "rule-7-approved" in proc_claude.stderr
+
+    # Benign label edit passes cleanly
+    env_ok = os.environ.copy()
+    env_ok["TOOL_INPUT"] = "gh pr edit 42 --add-label documentation"
+    proc_ok = subprocess.run(
+        [sys.executable, str(check_cmd), "--gemini"],
+        capture_output=True,
+        text=True,
+        env=env_ok,
+    )
+    assert proc_ok.returncode == 0, proc_ok.stderr
+
+
+

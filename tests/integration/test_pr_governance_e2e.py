@@ -383,3 +383,45 @@ def test_pr_governance_e2e_trusted_copy_ignores_tampered_head_validator(
     assert "scripts/check_pr_governance.py" in proc.stderr
 
 
+def test_pr_governance_e2e_rule7_exception_requires_label_or_authorized_bot(
+    tmp_path: Path,
+) -> None:
+    body = "<!-- rule-7-exception: Approved cross-cutting refactor -->\n"
+
+    # Unlabeled PR body must fail closed
+    proc_unlabeled = _run_governance(
+        tmp_path,
+        body=body,
+        changed_files=["README.md"],
+        env_overrides={"PR_LABELS": "", "ALLOWED_RULE7_BOTS": ""},
+    )
+    assert proc_unlabeled.returncode == 1
+    assert "not authorized" in proc_unlabeled.stderr
+    assert "rule-7-approved" in proc_unlabeled.stderr
+
+    # Labeled with rule-7-approved passes
+    proc_labeled = _run_governance(
+        tmp_path,
+        body=body,
+        changed_files=["README.md"],
+        env_overrides={"PR_LABELS": "docs,rule-7-approved", "ALLOWED_RULE7_BOTS": ""},
+    )
+    assert proc_labeled.returncode == 0, proc_labeled.stderr
+    assert "authorized via label 'rule-7-approved'" in proc_labeled.stdout
+
+    # Authorized bot in ALLOWED_RULE7_BOTS passes without label
+    proc_bot = _run_governance(
+        tmp_path,
+        body=body,
+        changed_files=["README.md"],
+        env_overrides={
+            "PR_LABELS": "",
+            "PR_AUTHOR": "fleet-sync[bot]",
+            "ALLOWED_RULE7_BOTS": "fleet-sync[bot]",
+        },
+    )
+    assert proc_bot.returncode == 0, proc_bot.stderr
+    assert "authorized bot 'fleet-sync[bot]'" in proc_bot.stdout
+
+
+
