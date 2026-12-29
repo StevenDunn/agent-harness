@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import tomllib
 
+from _yaml_helpers import load_workflow_yaml
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 
@@ -15,12 +17,18 @@ def test_every_workflow_has_10_minute_timeout_and_concurrency() -> None:
     assert workflows, "Expected workflow YAML files under .github/workflows/"
 
     for wf in workflows:
-        text = wf.read_text(encoding="utf-8")
-        assert "timeout-minutes: 10" in text, f"{wf.name} missing timeout-minutes: 10"
-        assert "concurrency:" in text, f"{wf.name} missing concurrency block"
-        assert "cancel-in-progress:" in text, f"{wf.name} missing cancel-in-progress setting"
+        data = load_workflow_yaml(wf)
+        jobs = data.get("jobs") or {}
+        assert jobs, f"{wf.name} has no jobs"
+        for job_id, job_cfg in jobs.items():
+            assert job_cfg.get("timeout-minutes") == 10, (
+                f"{wf.name} (job {job_id}) missing timeout-minutes: 10"
+            )
+        concurrency = data.get("concurrency")
+        assert isinstance(concurrency, dict), f"{wf.name} missing concurrency block"
+        assert "cancel-in-progress" in concurrency, f"{wf.name} missing cancel-in-progress setting"
         if wf.name != "fleet-sync.yml":
-            assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text, (
+            assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}", (
                 f"{wf.name} must cancel superseded PR runs without canceling main pushes"
             )
 
