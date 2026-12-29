@@ -424,4 +424,19 @@ def test_pr_governance_e2e_rule7_exception_requires_label_or_authorized_bot(
     assert "authorized bot 'fleet-sync[bot]'" in proc_bot.stdout
 
 
+def test_pr_governance_e2e_phase4_accepts_architecture_doc(tmp_path: Path) -> None:
+    phase4_body = (
+        "- **Gating PR (if Phase 2–4):** #197\n"
+        "- [x] **Phase 4 — Contracts & Living Baseline:** architecture map and baseline\n"
+    )
+    proc = _run_governance(
+        tmp_path,
+        body=phase4_body,
+        changed_files=["docs/ARCHITECTURE.md"],
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "[PASS] PR governance checks succeeded." in proc.stdout
+
+
+
 
