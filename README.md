@@ -68,6 +68,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │       ├── ADR-0012-github-repository-governance-blueprint.md # Template-only ADR (excluded by Copier)
 │       └── ADR-0013-parallel-vertical-slices.md           # Template-only ADR (excluded by Copier)
 ├── scripts/
+│   ├── _harness_constants.py        # Shared stdlib-only constants for verify.py & fleet_sync.py
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
 │   ├── fleet_sync.py                # Template-only central fleet drift/sync CLI (excluded)
@@ -117,7 +118,7 @@ copier update
 python3 scripts/verify.py
 ```
 
-Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/workflows/terraform.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`, `.harness.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
 
 To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
 
@@ -157,6 +158,23 @@ python3 scripts/verify.py --scope hook         # Sub-second PostToolUse hook che
 python3 scripts/verify.py                      # Default (--scope unit): full file/function-scoped gates
 python3 scripts/verify.py --scope integration  # Decoupled integration/e2e/security suites only
 python3 scripts/verify.py --scope all          # Everything
+```
+
+### Customizing Verification (`.harness.toml`)
+
+Downstream repositories never need to edit `scripts/verify.py` (which stays Copier-managed). Instead, declare strictly **additive-only** skip directories, extra JSON/TOML config files, or stack-specific gates in `.harness.toml` (protected via `_skip_if_exists`, validated fail-closed via stdlib `tomllib`, and executed with `shell=False`):
+
+```toml
+[verify]
+extra_skip_dirs = ["node_modules", "dist"]
+extra_json_configs = ["config/settings.json"]
+extra_toml_configs = ["pyproject.toml"]
+
+[[verify.extra_gates]]
+name = "Go Unit Tests"
+command = ["go", "test", "./..."]
+scope = "unit"        # "hook" | "unit" (default) | "integration"
+required_tool = "go"  # optional: local [skip] if absent, fail-closed in CI
 ```
 
 Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`. All GitHub Actions across `.github/workflows/*.yml` are pinned to immutable 40-character commit SHAs, Trivy and Gitleaks downloads are verified against official SHA-256 digests (`sha256sum -c -`) prior to extraction, CI `pip` tools are exact-pinned, and starter `.github/dependabot.yml` keeps `github-actions` patched weekly (with a commented opt-in `pip` block to uncomment once a repo adds `requirements.txt` or `pyproject.toml`).
