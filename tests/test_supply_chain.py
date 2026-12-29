@@ -104,3 +104,38 @@ def test_dependabot_config_and_copier_protection() -> None:
     exclude_section = copier_text.split("_skip_if_exists:")[0]
     assert '".github/dependabot.yml"' in skip_section
     assert '".github/dependabot.yml"' not in exclude_section
+
+
+def test_all_checkout_steps_disable_persist_credentials() -> None:
+    workflow_files = sorted(WORKFLOWS_DIR.glob("*.yml"))
+    jinja_wf = WORKFLOWS_DIR / "terraform.yml.jinja"
+    if jinja_wf.is_file():
+        workflow_files.append(jinja_wf)
+
+    checked_steps = 0
+    for wf in workflow_files:
+        lines = wf.read_text(encoding="utf-8").splitlines()
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            if not re.match(r"^(?:-\s*)?uses:\s*actions/checkout@", stripped):
+                continue
+            checked_steps += 1
+            base_indent = len(line) - len(line.lstrip())
+            step_block: list[str] = []
+            for follow in lines[idx + 1 :]:
+                follow_stripped = follow.strip()
+                if not follow_stripped or follow_stripped.startswith("#"):
+                    continue
+                follow_indent = len(follow) - len(follow.lstrip())
+                if follow_indent < base_indent or (
+                    follow_indent == base_indent and follow_stripped.startswith("-")
+                ):
+                    break
+                step_block.append(follow_stripped)
+            assert "persist-credentials: false" in step_block, (
+                f"{wf.name}:{idx + 1} actions/checkout step must set 'persist-credentials: false'"
+            )
+    assert checked_steps >= 10
+
