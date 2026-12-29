@@ -160,6 +160,21 @@ def build_git_auth_env(base_env: Mapping[str, str] | None = None) -> dict[str, s
     return env
 
 
+SCRUBBED_ENV_EXACT = {"GH_TOKEN", "GITHUB_TOKEN"}
+SCRUBBED_ENV_PREFIXES = ("GIT_CONFIG_", "FLEET_SYNC_")
+
+
+def build_scrubbed_verify_env(base_env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Return a subprocess env stripped of cross-repo GitHub/Git/Fleet-Sync credentials."""
+    source = os.environ if base_env is None else base_env
+    return {
+        key: value
+        for key, value in source.items()
+        if key.upper() not in SCRUBBED_ENV_EXACT
+        and not key.upper().startswith(SCRUBBED_ENV_PREFIXES)
+    }
+
+
 def _run_cmd(
     cmd: list[str],
     cwd: Path | None = None,
@@ -371,7 +386,11 @@ def sync_repository(
         has_conflicts = _has_conflict_markers(workdir)
         verify_ok = True
         if (workdir / "scripts" / "verify.py").is_file():
-            verify_proc = _run_cmd([sys.executable, "scripts/verify.py"], cwd=workdir)
+            verify_proc = _run_cmd(
+                [sys.executable, "scripts/verify.py", "--scope", "hook"],
+                cwd=workdir,
+                env=build_scrubbed_verify_env(),
+            )
             verify_ok = verify_proc.returncode == 0
 
         _run_cmd(["git", "config", "user.name", "agent-harness-bot"], cwd=workdir)
