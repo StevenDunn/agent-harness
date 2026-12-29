@@ -73,3 +73,7 @@ def test_higher_scope_and_template_workflows_fail_closed() -> None:
     assert "[skip]" not in smoke_step["run"], "template-test.yml must fail closed without a skip guard"
     assert "tests/integration/" in smoke_step["run"]
 
+    template_text = (WORKFLOWS_DIR / "template-test.yml").read_text(encoding="utf-8")
+    assert "actions/cache@" in template_text
+    assert "~/.cache/pip" in template_text
+

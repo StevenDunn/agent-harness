@@ -76,3 +76,18 @@ def test_scaffold_adr_auto_increments_and_appends_to_index(tmp_path: Path) -> No
 
     index_text = (adr_dir / "INDEX.md").read_text(encoding="utf-8")
     assert "| [ADR-0005](ADR-0005-cache-backend.md) | Proposed | Redis Cache Backend | 2026-12-29 |" in index_text
+
+
+def test_scaffold_adr_sanitizes_markdown_pipes_and_newlines_in_index_row(tmp_path: Path) -> None:
+    scaffold = _load_scaffold()
+    scaffold.scaffold_adr(
+        tmp_path,
+        "pipe-and-newline",
+        title="Plan | Apply\nSplit Roles",
+        today=date(2026, 12, 29),
+    )
+    index_text = (tmp_path / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
+    assert (
+        "| [ADR-0001](ADR-0001-pipe-and-newline.md) | Proposed | Plan \\| Apply Split Roles | 2026-12-29 |"
+        in index_text
+    )
