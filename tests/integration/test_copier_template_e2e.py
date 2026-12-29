@@ -77,6 +77,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "scripts/_harness_constants.py",
         "scripts/check_command.py",
         "scripts/check_pr_governance.py",
+        "scripts/scaffold.py",
         "scripts/verify.py",
         "docs/adr/ADR-0001-harness.md",
         "docs/contracts/github-main-ruleset.json",
@@ -85,6 +86,10 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "skills/container-supply-chain-guardrails/SKILL.md",
     ):
         assert (dst / required).is_file(), f"Missing expected copied file: {required}"
+
+    assert (dst / "scripts" / "scaffold.py").stat().st_mode & 0o111, (
+        "Copied scripts/scaffold.py must be executable"
+    )
 
     for hook_name in ("pre-commit", "pre-push"):
         assert (dst / ".githooks" / hook_name).stat().st_mode & 0o111, (
@@ -111,6 +116,8 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     mise_tf = tomllib.loads((dst / "mise.toml").read_text(encoding="utf-8"))
     assert "terraform" in mise_tf["tools"]
     assert "tflint" in mise_tf["tools"]
+    for task_name in ("doctor", "new-slice", "new-adr", "check-pr"):
+        assert task_name in mise_tf["tasks"]
 
     dev_tf = json.loads((dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8"))
     assert dev_tf["name"] == "smoke-tf"
