@@ -10,15 +10,17 @@
 ## 2. Central Fleet Copier Sync Orchestrator (Template-Only, Option A)
 - Hosted exclusively in `agent-harness` (`scripts/fleet_sync.py`, `.github/workflows/fleet-sync.yml`, `docs/runbooks/fleet-copier-sync.md`) and excluded from downstream copies.
 - Triggers on `v*` tag pushes, weekly schedule, and `workflow_dispatch` (`mode: drift|sync`, `dry_run`, optional `repos` and `target_version`).
-- Authenticates cross-repo updates via a scoped GitHub App token (SHA-pinned `actions/create-github-app-token` using `client-id` with `FLEET_SYNC_APP_CLIENT_ID` or backwards-compatible `FLEET_SYNC_APP_ID` + `FLEET_SYNC_APP_PRIVATE_KEY`, never a personal PAT), injects scoped per-subprocess `GIT_CONFIG_*` auth (`credential.https://github.com.helper = !gh auth git-credential`, `GIT_TERMINAL_PROMPT=0`) without mutating `~/.gitconfig`, scrubs `GH_TOKEN`, `GITHUB_TOKEN`, `GIT_CONFIG_*`, and `FLEET_SYNC_*` and sets `VERIFY_SKIP_EXTRA_GATES=true` via `build_scrubbed_verify_env()` before invoking downstream `scripts/verify.py --scope hook` and `git commit --no-verify` (never running untrusted downstream `pytest` suites, `.harness.toml` `extra_gates`, or local Git hooks with the cross-repo App token), discovers opted-in repos via `GET /installation/repositories --paginate` first (covering both private and public installed repos with zero search-index lag, filtered by `${{ github.repository_owner }}`, `not archived`, and `vars.FLEET_SYNC_TOPIC`, default `agent-harness`) with automatic fallback to `GET /search/repositories` for non-App tokens, publishes a Markdown drift ledger to `$GITHUB_STEP_SUMMARY`, and opens `--draft` update PRs compatible with downstream `.github/workflows/pr-governance.yml`.
+- **Least-privilege authentication:** Uses a short-lived GitHub App installation token (SHA-pinned `actions/create-github-app-token` with `client-id`, never a personal PAT) and scoped per-subprocess `GIT_CONFIG_*` auth (`!gh auth git-credential`, `GIT_TERMINAL_PROMPT=0`) without mutating `~/.gitconfig`.
+- **Credential scrubbing & isolation:** Calls `build_scrubbed_verify_env()` (stripping `GH_TOKEN`, `GITHUB_TOKEN`, `GIT_CONFIG_*`, `FLEET_SYNC_*` and setting `VERIFY_SKIP_EXTRA_GATES=true`) before invoking downstream `scripts/verify.py --scope hook` and `git commit --no-verify`, ensuring untrusted downstream code, `.harness.toml` `extra_gates`, or local hooks never run with the App token.
+- **Discovery & PR rollout:** Discovers opted-in repos via `GET /installation/repositories --paginate` (covering private and public installed repos filtered by `github.repository_owner`, `not archived`, and `vars.FLEET_SYNC_TOPIC`, default `agent-harness`) with automatic fallback to `GET /search/repositories`, writes a Markdown drift ledger to `$GITHUB_STEP_SUMMARY`, and opens `--draft` update PRs compatible with downstream `pr-governance.yml`.
 
 ## 3. Verification Inventory
 - **Unit (`--scope unit`):**
-  - `tests/test_fleet_sync.py` (14 tests — 100% unit statement coverage of `scripts/fleet_sync.py`)
-  - `tests/test_readme_jinja.py` (2 tests)
+  - `tests/test_fleet_sync.py` (100% unit statement coverage of `scripts/fleet_sync.py`, including conflict markers, discovery, and error paths)
+  - `tests/test_readme_jinja.py` (downstream `README.md.jinja` starter template contract)
 - **Higher-Scope E2E (`--scope integration` & `template-test.yml`):**
-  - `tests/integration/test_fleet_sync_e2e.py` (7 black-box subprocess tests, including inline conflict-marker and failed hook-verification reporting)
-  - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests)
+  - `tests/integration/test_fleet_sync_e2e.py` (black-box subprocess drift/sync, credential scrubbing, conflict-marker, and failed hook-verification suites)
+  - `tests/integration/test_copier_template_e2e.py` (live Copier v9 `copy` and `update` smoke tests)
 
 ## Related Decisions
 - `docs/adr/ADR-0002-copier-template-sync.md`

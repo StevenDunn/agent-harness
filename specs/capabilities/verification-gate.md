@@ -19,29 +19,22 @@
 
 ## 3. Verification Inventory
 - **Unit (`--scope unit`):**
-  - `tests/test_harness_contract.py` (18 tests)
-  - `tests/test_stdlib_only_scripts.py` (3 AST contract tests enforcing `ADR-0015`)
-  - `tests/test_shared_constants.py` (2 tests enforcing shared `scripts/_harness_constants.py` imports)
-  - `tests/test_verify_registry.py` (3 tests for `StaticCheck` registry & aggregated diagnostics)
-  - `tests/test_verify_doctor.py` (3 tests for `--doctor` workstation diagnostics & `mise` task)
-  - `tests/test_verify_timing_hints.py` (2 tests for per-gate timing & actionable fix hints)
-  - `tests/test_harness_config.py` (8 tests for additive-only `.harness.toml` loader, path confinement & `VERIFY_SKIP_EXTRA_GATES`)
-  - `tests/test_terraform_lockfile.py` (2 tests)
-  - `tests/test_terraform_finops.py` (3 tests)
-  - `tests/test_terraform_test_discovery.py` (2 tests)
-  - `tests/test_dockerfile_pinning.py` (2 tests)
-  - `tests/test_pem_secret_scan.py` (2 tests)
+  - `tests/test_harness_contract.py` (root contract, symlink, README, and active Markdown link hygiene checks)
+  - `tests/test_stdlib_only_scripts.py` (AST contract checks enforcing `ADR-0015`)
+  - `tests/test_shared_constants.py` (shared `scripts/_harness_constants.py` import checks)
+  - `tests/test_verify_registry.py` (`StaticCheck` registry & aggregated diagnostics)
+  - `tests/test_verify_doctor.py` (`--doctor` workstation diagnostics & `mise` task)
+  - `tests/test_verify_timing_hints.py` (per-gate wall-clock timing & actionable fix hints)
+  - `tests/test_harness_config.py` (additive-only `.harness.toml` loader, path confinement & `VERIFY_SKIP_EXTRA_GATES`)
+  - `tests/test_terraform_lockfile.py`, `tests/test_terraform_finops.py`, `tests/test_terraform_test_discovery.py` (Terraform lockfile, FinOps, and `*.tftest.hcl` discovery checks)
+  - `tests/test_dockerfile_pinning.py` & `tests/test_pem_secret_scan.py` (Dockerfile `@sha256:` pinning and PEM private key scanning)
+  - `tests/test_check_command_unit.py` & `tests/test_verify_coverage.py` (100% unit statement coverage for `check_command.py` and `verify.py`)
 - **Higher-Scope E2E (`--scope integration`):**
   - `tests/_e2e_helpers.py` + `tests/integration/conftest.py` (canonical repo seeding, `VERIFY_STRICT_TOOLS` isolation, and `run_verify` fixtures shared across E2E suites)
-  - `tests/integration/test_verify_e2e.py` (43 black-box subprocess tests)
-  - `tests/integration/test_verify_doctor_e2e.py` (1 black-box subprocess test)
-  - `tests/integration/test_harness_config_e2e.py` (4 black-box subprocess tests)
-  - `tests/integration/test_terraform_lockfile_e2e.py` (1 test)
-  - `tests/integration/test_terraform_finops_e2e.py` (1 test)
-  - `tests/integration/test_terraform_test_discovery_e2e.py` (1 test)
-  - `tests/integration/test_dockerfile_pinning_e2e.py` (1 test)
-  - `tests/integration/test_pem_secret_scan_e2e.py` (1 test)
-  - `tests/integration/test_unit_coverage_e2e.py` (1 test — stdlib `dis.findlinestarts` + `trace` gate permanently enforcing **100.0%** unit statement coverage across every file in `scripts/*.py`)
+  - `tests/integration/test_verify_e2e.py`, `test_verify_doctor_e2e.py`, `test_harness_config_e2e.py` (black-box subprocess verification, `--doctor`, and `.harness.toml` suites)
+  - `tests/integration/test_terraform_lockfile_e2e.py`, `test_terraform_finops_e2e.py`, `test_terraform_test_discovery_e2e.py` (Terraform E2E guardrails)
+  - `tests/integration/test_dockerfile_pinning_e2e.py` & `test_pem_secret_scan_e2e.py` (container & secret-scan E2E guardrails)
+  - `tests/integration/test_unit_coverage_e2e.py` (stdlib `dis.findlinestarts` + `trace` gate permanently enforcing **100.0%** unit statement coverage across every file in `scripts/*.py`)
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
