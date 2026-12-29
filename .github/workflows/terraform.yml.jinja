@@ -3,6 +3,7 @@
 #   - vars.AWS_PLAN_ROLE_ARN  (read-only: PR plans & daily detect-only drift)
 #   - vars.AWS_APPLY_ROLE_ARN (write: serialized applies on main only)
 #   - vars.TF_STATE_BUCKET            (encrypted S3 remote state bucket)
+#   - vars.TF_WORKING_DIR             (Terraform root dir; defaults to infra/envs/prod)
 #   - vars.AWS_REGION                 (defaults to {{ aws_region }})
 #   - vars.ENABLE_INFRACOST           (set to "true" to enable PR cost diff + hard cap)
 #   - secrets.INFRACOST_API_KEY       (required when ENABLE_INFRACOST == "true")
@@ -37,7 +38,6 @@ concurrency:
 
 env:
   TF_IN_AUTOMATION: "true"
-  TF_WORKING_DIR: "infra/envs/prod"
   TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
 
 jobs:
@@ -46,6 +46,8 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}
     permissions:
       contents: read
       id-token: write
@@ -136,9 +138,10 @@ jobs:
               plan_text = plan_text[:55000] + "\n... (output truncated)"
 
           status = {"0": "No changes", "2": "Changes pending"}.get(plan_exit, "Plan failed")
+          tf_dir = os.environ.get("TF_WORKING_DIR", "infra/envs/prod")
           body = (
               f"{marker}\n"
-              f"### Terraform Plan (`infra/envs/prod`): **{status}**\n\n"
+              f"### Terraform Plan (`{tf_dir}`): **{status}**\n\n"
               "<details><summary>Show Plan Output</summary>\n\n"
               "```hcl\n"
               f"{plan_text}\n"
@@ -169,6 +172,8 @@ jobs:
     if: github.event_name == 'pull_request' && vars.ENABLE_INFRACOST == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}
     permissions:
       contents: read
       pull-requests: write
@@ -262,8 +267,11 @@ jobs:
   apply:
     name: Terraform Apply (main — Write Role)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: prod
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}
     permissions:
       contents: read
       id-token: write
@@ -330,6 +338,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}
     permissions:
       contents: read
       id-token: write
