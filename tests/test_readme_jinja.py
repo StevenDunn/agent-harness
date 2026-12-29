@@ -18,6 +18,10 @@ def test_readme_jinja_exists_and_uses_expected_copier_variables() -> None:
     assert "{% endif %}" in text
     assert "mise install" in text
     assert "mise run setup-hooks" in text
+    assert "mise run doctor" in text
+    assert "mise run new-slice" in text
+    assert "mise run new-adr" in text
+    assert "mise run check-pr" in text
     assert "python3 scripts/verify.py" in text
     assert ".harness.toml" in text
 
