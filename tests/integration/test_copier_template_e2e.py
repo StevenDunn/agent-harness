@@ -13,10 +13,13 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("copier") is None,
-    reason="copier CLI not installed on PATH (enforced in .github/workflows/template-test.yml)",
-)
+pytestmark = [
+    pytest.mark.copier,
+    pytest.mark.skipif(
+        shutil.which("copier") is None,
+        reason="copier CLI not installed on PATH (enforced in .github/workflows/template-test.yml)",
+    ),
+]
 
 
 def _run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -139,6 +142,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     # Excluded template-only files must not leak
     for forbidden_file in (
         "copier.yaml",
+        "pytest.ini",
         "README.md.jinja",
         ".github/workflows/template-test.yml",
         ".github/workflows/fleet-sync.yml",

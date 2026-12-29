@@ -10,9 +10,16 @@ import subprocess
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-TEMPLATE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "terraform.yml.jinja"
 SHA_USES_RE = re.compile(r"^\s*uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?@[0-9a-f]{40}\b")
 ANY_USES_RE = re.compile(r"^\s*uses:\s*\S+")
+
+pytestmark = [
+    pytest.mark.copier,
+    pytest.mark.skipif(
+        shutil.which("copier") is None,
+        reason="copier CLI not installed on PATH (enforced in .github/workflows/template-test.yml)",
+    ),
+]
 
 
 def _assert_infracost_contract(workflow_text: str) -> None:
@@ -35,12 +42,6 @@ def _assert_infracost_contract(workflow_text: str) -> None:
 
 
 def test_infracost_workflow_e2e_copier_rendered(tmp_path: Path) -> None:
-    if shutil.which("copier") is None:
-        # Still verify the template directly when copier is absent locally;
-        # template-test.yml exercises full Copier v9 rendering in CI.
-        _assert_infracost_contract(TEMPLATE_WORKFLOW.read_text(encoding="utf-8"))
-        return
-
     dest = tmp_path / "downstream-tf"
     proc = subprocess.run(
         [
