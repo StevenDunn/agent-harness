@@ -438,5 +438,70 @@ def test_pr_governance_e2e_phase4_accepts_architecture_doc(tmp_path: Path) -> No
     assert "[PASS] PR governance checks succeeded." in proc.stdout
 
 
+def test_pr_governance_e2e_local_preflight_git_diff_base(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for cmd in (
+        ["git", "init", "-b", "main"],
+        ["git", "config", "user.name", "Preflight Tester"],
+        ["git", "config", "user.email", "preflight@example.invalid"],
+    ):
+        subprocess.run(cmd, cwd=repo, check=True, capture_output=True, text=True)
+
+    (repo / "README.md").write_text("# Demo\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    # Create a Phase 2 branch with valid implementation + unit test files
+    subprocess.run(["git", "checkout", "-b", "feat/demo"], cwd=repo, check=True, capture_output=True)
+    (repo / "app").mkdir()
+    (repo / "app" / "main.py").write_text("VALUE = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "feat: add app"], cwd=repo, check=True, capture_output=True)
+
+    ok_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--git-diff-base",
+            "main",
+            "--phase",
+            "2",
+            "--repo-root",
+            str(repo),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok_proc.returncode == 0, f"stdout={ok_proc.stdout}\nstderr={ok_proc.stderr}"
+    assert "[PASS] Local PR governance pre-flight succeeded." in ok_proc.stdout
+
+    # Adding a tests/integration/ file on the Phase 2 branch must fail closed locally
+    (repo / "tests" / "integration").mkdir(parents=True)
+    (repo / "tests" / "integration" / "test_demo_e2e.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "oops: integration test"], cwd=repo, check=True, capture_output=True)
+
+    bad_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--git-diff-base",
+            "main",
+            "--phase",
+            "2",
+            "--repo-root",
+            str(repo),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_proc.returncode == 1
+    assert "tests/integration/test_demo_e2e.py" in bad_proc.stderr
+
+
+
 
 
