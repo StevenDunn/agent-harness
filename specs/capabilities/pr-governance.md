@@ -21,14 +21,17 @@
 - Starter `.github/CODEOWNERS` (commented template with generic `@<org>/<team>` placeholders, protected via `_skip_if_exists`) covers control-plane paths (`AGENTS.md`, `.github/workflows/`, `.github/CODEOWNERS`, `.gemini/`, `.claude/`, `.githooks/`, `scripts/`, `docs/SECURITY_CONTROLS.md`, `infra/`).
 - Portable UI/API-importable `docs/contracts/github-main-ruleset.json` (syntax-validated fail-closed by `scripts/verify.py`) targets `~DEFAULT_BRANCH` with deletion and force-push blocks, PR review/code-owner/thread-resolution rules, and required status checks (`verify`, `pr-governance`).
 - Downstream-distributed `docs/runbooks/branch-protection.md` documents `CODEOWNERS` customization, UI/`gh api` ruleset import, and solo-maintainer adjustments.
+- Stdlib-only `scripts/scaffold.py` (`slice <slug>` and `adr <slug>`) scaffolds standardized 4-phase change plans under `specs/changes/` and auto-numbered ADRs registered in `docs/adr/INDEX.md` non-destructively (refusing to overwrite existing plans/ADRs or invalid slugs).
 
 ## 4. Verification Inventory
 - **Unit (`--scope unit`):**
   - `tests/test_pr_governance.py` (17 tests)
   - `tests/test_governance_blueprint.py` (3 tests)
   - `tests/test_capabilities_index.py` (1 test enforcing `specs/capabilities/INDEX.md` completeness and zero broken links)
+  - `tests/test_scaffold.py` (3 tests for `scripts/scaffold.py`)
 - **Higher-Scope E2E (`--scope integration`):**
   - `tests/integration/test_pr_governance_e2e.py` (15 black-box subprocess tests)
+  - `tests/integration/test_scaffold_e2e.py` (1 black-box subprocess test)
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
