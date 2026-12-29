@@ -630,5 +630,28 @@ def test_verify_and_check_command_e2e_followup_hardening(tmp_path: Path) -> None
     assert "leaked.env:1: potential hardcoded secret" in proc_secret.stderr
 
 
+def test_verify_e2e_aggregates_multiple_static_check_failures(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    (tmp_path / ".gemini").mkdir(exist_ok=True)
+    (tmp_path / ".gemini" / "hooks.json").write_text("{ invalid json", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\nUSER root\n", encoding="utf-8")
+
+    env = os.environ.copy()
+    env["GITHUB_ACTIONS"] = "true"
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "verify.py"), "--scope", "hook"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert proc.returncode == 1
+    assert "[FAIL] JSON config validation failed:" in proc.stderr
+    assert "[FAIL] Dockerfile hardening validation failed:" in proc.stderr
+    assert "::error title=Verification Gate Failed::JSON config validation failed" in proc.stdout
+    assert "::error title=Verification Gate Failed::Dockerfile hardening validation failed" in proc.stdout
+
+
+
 
 
