@@ -77,3 +77,29 @@ def test_scaffold_e2e_creates_slice_and_adr_passing_verify_hook(tmp_path: Path) 
     )
     assert verify_proc.returncode == 0, f"stdout={verify_proc.stdout}\nstderr={verify_proc.stderr}"
     assert "[PASS] All deterministic gates succeeded." in verify_proc.stdout
+
+
+def test_scaffold_e2e_sanitizes_markdown_pipe_in_adr_title(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCAFFOLD_SCRIPT),
+            "--repo-root",
+            str(repo),
+            "adr",
+            "split-roles",
+            "--title",
+            "Plan | Apply Split",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+    index_text = (repo / "docs" / "adr" / "INDEX.md").read_text(encoding="utf-8")
+    assert "Plan \\| Apply Split" in index_text
+    row_line = next(line for line in index_text.splitlines() if "ADR-0001-split-roles.md" in line)
+    assert row_line.replace("\\|", "").count("|") == 5
+
