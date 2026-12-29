@@ -55,3 +55,21 @@ def test_verify_workflow_pins_tflint_in_lockstep_with_mise_and_caches_plugins() 
     higher_wf = (WORKFLOWS_DIR / "higher-scope-tests.yml").read_text(encoding="utf-8")
     assert "actions/cache@" in higher_wf
     assert "~/.cache/pip" in higher_wf
+
+
+def test_higher_scope_and_template_workflows_fail_closed() -> None:
+    higher = load_workflow_yaml(WORKFLOWS_DIR / "higher-scope-tests.yml")
+    higher_steps = higher["jobs"]["higher-scope-tests"]["steps"]
+    verify_step = next(s for s in higher_steps if "verify.py --scope integration" in str(s.get("run", "")))
+    assert (verify_step.get("env") or {}).get("VERIFY_STRICT_TOOLS") == "true", (
+        "higher-scope-tests.yml must set VERIFY_STRICT_TOOLS: 'true' to fail closed in CI"
+    )
+
+    template = load_workflow_yaml(WORKFLOWS_DIR / "template-test.yml")
+    template_steps = template["jobs"]["template-test"]["steps"]
+    install_step = next(s for s in template_steps if "pip install" in str(s.get("run", "")))
+    assert "pyyaml==6.0.2" in install_step["run"]
+    smoke_step = next(s for s in template_steps if "pytest" in str(s.get("run", "")) and "pip install" not in str(s.get("run", "")))
+    assert "[skip]" not in smoke_step["run"], "template-test.yml must fail closed without a skip guard"
+    assert "tests/integration/" in smoke_step["run"]
+

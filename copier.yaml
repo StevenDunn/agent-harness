@@ -4,6 +4,7 @@ _subdirectory: "."
 _preserve_symlinks: true
 _exclude:
   - "copier.yaml"
+  - "pytest.ini"
   - ".git"
   - "__pycache__"
   - "*.py[co]"
