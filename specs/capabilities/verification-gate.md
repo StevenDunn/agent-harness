@@ -1,0 +1,41 @@
+# Capability Baseline: Verification Gate, Hooks & Stdlib-Only Control Plane
+
+## 1. Pre/Post-Tool Guardrail Hooks & Editor-Agnostic Git Hooks
+- `.gemini/hooks.json` (`agy` / Gemini CLI) and `.claude/settings.json` (Claude Code) delegate `PreToolUse` shell checks to a single shared regex guardrail (`scripts/check_command.py --gemini|--claude`), alongside `.claude/settings.json` `permissions.deny` (including static `Bash(gh *rule-7-approved*)`):
+  - **PreToolUse:** Normalizes shell line continuations (`\\\r?\n`) before matching and exits `2` blocking flag-reordered Terraform/OpenTofu auto-approve (`apply`/`destroy`), `TF_CLI_ARGS*=-auto-approve`, root filesystem deletion (`rm -rf /`, `rm -fr /`, `rm -rf /*`), `aws ... iam create-access-key`, `aws ... organizations close-account`, and unauthorized agent self-labeling of `rule-7-approved` via mutating `gh` CLI commands (`gh pr/issue create|edit`, `gh api .../labels`), while permitting safe paths like `rm -rf /tmp/scratch` and benign labels.
+  - **PostToolUse:** Runs `python3 scripts/verify.py --scope hook` automatically after file writes/edits for sub-second feedback without stalling on heavyweight scanners.
+- `.githooks/pre-commit` (`--scope hook`) and `.githooks/pre-push` (`--scope unit`) extend identical fail-closed local checks to every editor, IDE, and coding agent via native Git `core.hooksPath` (activated via `mise run setup-hooks` or `git config core.hooksPath .githooks`, and enabled automatically in Dev Containers).
+
+## 2. Deterministic Verification Gate (`scripts/verify.py`)
+- Strictly Python 3.12 stdlib-only control plane (`ADR-0015`).
+- Executes fail-closed checks cheapest-first with `--scope {hook,unit,integration,all}` (default `unit`):
+  - `--scope hook` (sub-second `PostToolUse` hook tier): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `gh[pousr]_*`, `github_pat_*`, PEM private key headers), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`, `.devcontainer/devcontainer.json`, `docs/contracts/github-main-ruleset.json`), TOML syntax validation (`mise.toml`, `ruff.toml`), Dockerfile hardening validation (`.dockerignore` presence, immutable `@sha256:<64-hex>` pinning on external `FROM` base images allowing `scratch` and `AS <stage>` aliases, non-root final `USER` rejecting `root`, `root:<group>`, `0`, `0:<group>`, and inline-commented root variants), ADR index presence (`docs/adr/INDEX.md`), `Ruff Python Lint` (`ruff check .`, pinned `0.17.8` in CI/mise, graceful `[skip]` when absent locally), and fast `terraform fmt -check` (when `infra/*.tf` and `terraform` exist), explicitly deferring heavyweight scanners and test runners to `--scope unit`.
+  - `--scope unit` (default before commit/push and always-on in `.github/workflows/verify.yml`): all `--scope hook` checks plus Gitleaks secret scan (`gitleaks dir --no-banner --redact --exit-code 1 .`, pinned `v8.30.1` in CI, graceful `[skip]` when absent locally), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform lockfile hygiene (`.terraform.lock.hcl` required on roots declaring `required_providers`, forbidden under `infra/modules/`) + offline FinOps cost-hygiene checks (`provider "aws"` `default_tags`, `aws_cloudwatch_log_group` `retention_in_days`, blocking legacy `gp2` volumes and `t2`/`m4`/`c4`/`r4` instance families) + format / multi-root `init -backend=false` + `validate` across `infra/envs/*`, sibling roots like `infra/bootstrap/`, and flat `infra/*.tf` (excluding `infra/modules/`) + auto-discovered native `terraform test` (`*.tftest.hcl`) across roots and reusable modules / optional TFLint / Checkov.
+  - `--scope integration` (dedicated `.github/workflows/higher-scope-tests.yml` with independently tunable triggers/schedule): runs only decoupled `pytest` suites under `tests/integration/`, `tests/e2e/`, and `tests/security/`.
+  - `--scope all`: runs both `--scope unit` deterministic gates and decoupled higher-scope suites.
+- Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`, handles missing optional CLI binaries (`ruff`, `gitleaks`, `semgrep`, `trivy`, `terraform`, `tflint`, `checkov`) cleanly locally with explicit `[skip]` notices (zero unhandled `FileNotFoundError` tracebacks), and fails closed in CI via `VERIFY_STRICT_TOOLS: "true"` in `.github/workflows/verify.yml`.
+
+## 3. Verification Inventory
+- **Unit (`--scope unit`):**
+  - `tests/test_harness_contract.py` (17 tests)
+  - `tests/test_stdlib_only_scripts.py` (3 AST contract tests enforcing `ADR-0015`)
+  - `tests/test_terraform_lockfile.py` (2 tests)
+  - `tests/test_terraform_finops.py` (3 tests)
+  - `tests/test_terraform_test_discovery.py` (2 tests)
+  - `tests/test_dockerfile_pinning.py` (2 tests)
+  - `tests/test_pem_secret_scan.py` (2 tests)
+- **Higher-Scope E2E (`--scope integration`):**
+  - `tests/integration/test_verify_e2e.py` (40 black-box subprocess tests)
+  - `tests/integration/test_terraform_lockfile_e2e.py` (1 test)
+  - `tests/integration/test_terraform_finops_e2e.py` (1 test)
+  - `tests/integration/test_terraform_test_discovery_e2e.py` (1 test)
+  - `tests/integration/test_dockerfile_pinning_e2e.py` (1 test)
+  - `tests/integration/test_pem_secret_scan_e2e.py` (1 test)
+
+## Related Decisions
+- `docs/adr/ADR-0001-harness.md`
+- `docs/adr/ADR-0003-python-docker-security-guardrails.md`
+- `docs/adr/ADR-0005-decoupled-test-scopes.md`
+- `docs/adr/ADR-0009-fast-hook-verification-scope.md`
+- `docs/adr/ADR-0011-editor-agnostic-git-hooks.md`
+- `docs/adr/ADR-0015-stdlib-only-control-plane.md`
