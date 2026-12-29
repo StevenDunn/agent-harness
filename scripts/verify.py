@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
@@ -426,14 +427,33 @@ def run_cmd(label: str, cmd: list[str]) -> bool:
     return proc.returncode == 0
 
 
+GATE_FIX_HINTS: dict[str, str] = {
+    "Ruff Python Lint": "Run 'ruff check --fix .' to auto-fix lint issues.",
+    "Terraform Format": "Run 'terraform fmt -recursive infra' to format Terraform files.",
+    "ADR Index Check": "Create docs/adr/INDEX.md or run 'python3 scripts/scaffold.py adr <slug>'.",
+    "Gitleaks Secret Scan": "Remove hardcoded secrets, rotate exposed credentials, and use env vars or a secrets manager.",
+}
+
+
 def run_gates(gates: list[tuple[str, list[str]]]) -> int:
+    total_start = time.monotonic()
     for label, cmd in gates:
-        if not run_cmd(label, cmd):
+        gate_start = time.monotonic()
+        ok = run_cmd(label, cmd)
+        elapsed = time.monotonic() - gate_start
+        if not ok:
             msg = f"Gate failed: {label}"
-            print(f"[FAIL] {msg}", file=sys.stderr)
+            print(f"[FAIL] {msg} ({elapsed:.2f}s)", file=sys.stderr)
+            hint = GATE_FIX_HINTS.get(label)
+            if hint:
+                print(f"  Hint: {hint}", file=sys.stderr)
             if os.getenv("GITHUB_ACTIONS") == "true":
                 print(f"::error title=Verification Gate Failed::{msg}")
             return 1
+        print(f"[PASS] {label} ({elapsed:.2f}s)")
+    total_elapsed = time.monotonic() - total_start
+    if gates:
+        print(f"[INFO] Completed {len(gates)} gate(s) in {total_elapsed:.2f}s")
     return 0
 
 
@@ -443,29 +463,37 @@ class StaticCheck:
 
     label: str
     check_fn: Callable[[], list[str]]
+    hint: str | None = None
 
+
+_SECRET_HINT = "Remove hardcoded credentials/keys and move secrets to environment variables or a secrets manager."
+_JSON_HINT = "Fix JSON syntax errors (verify with 'python3 -m json.tool <file>')."
+_TOML_HINT = "Fix TOML syntax errors (verify with Python tomllib)."
+_DOCKER_HINT = "Ensure .dockerignore exists, pin external FROM images to @sha256:<64-hex>, and set a non-root USER."
 
 HOOK_STATIC_CHECKS: list[StaticCheck] = [
-    StaticCheck("Secret scan failed", scan_secrets),
-    StaticCheck("JSON config validation failed", validate_json_configs),
-    StaticCheck("TOML config validation failed", validate_toml_configs),
-    StaticCheck("Dockerfile hardening validation failed", validate_dockerfile),
+    StaticCheck("Secret scan failed", scan_secrets, hint=_SECRET_HINT),
+    StaticCheck("JSON config validation failed", validate_json_configs, hint=_JSON_HINT),
+    StaticCheck("TOML config validation failed", validate_toml_configs, hint=_TOML_HINT),
+    StaticCheck("Dockerfile hardening validation failed", validate_dockerfile, hint=_DOCKER_HINT),
 ]
 
 
 def build_hook_static_checks(config: HarnessConfig) -> list[StaticCheck]:
     """Build the hook-tier static checks incorporating additive ``.harness.toml`` settings."""
     return [
-        StaticCheck("Secret scan failed", lambda: scan_secrets(config.extra_skip_dirs)),
+        StaticCheck("Secret scan failed", lambda: scan_secrets(config.extra_skip_dirs), hint=_SECRET_HINT),
         StaticCheck(
             "JSON config validation failed",
             lambda: validate_json_configs(config.extra_json_configs),
+            hint=_JSON_HINT,
         ),
         StaticCheck(
             "TOML config validation failed",
             lambda: validate_toml_configs(config.extra_toml_configs),
+            hint=_TOML_HINT,
         ),
-        StaticCheck("Dockerfile hardening validation failed", validate_dockerfile),
+        StaticCheck("Dockerfile hardening validation failed", validate_dockerfile, hint=_DOCKER_HINT),
     ]
 
 
@@ -479,6 +507,8 @@ def run_static_checks(checks: list[StaticCheck]) -> int:
             print(f"[FAIL] {check.label}:", file=sys.stderr)
             for err in errors:
                 print(f"  - {err}", file=sys.stderr)
+            if check.hint:
+                print(f"  Hint: {check.hint}", file=sys.stderr)
             if os.getenv("GITHUB_ACTIONS") == "true":
                 print(f"::error title=Verification Gate Failed::{check.label}")
     return 1 if failed else 0
