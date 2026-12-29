@@ -196,7 +196,7 @@ def test_build_scrubbed_verify_env_strips_tokens_and_git_config() -> None:
             "FLEET_SYNC_TOPIC": "agent-harness",
         }
     )
-    assert scrubbed == {"PATH": "/usr/bin"}
+    assert scrubbed == {"PATH": "/usr/bin", "VERIFY_SKIP_EXTRA_GATES": "true"}
 
     # Ensure sync_repository passes --scope HOOK_SCOPE, --no-verify, and scrubbed env without --trust
     src = (REPO_ROOT / "scripts" / "fleet_sync.py").read_text(encoding="utf-8")

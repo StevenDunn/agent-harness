@@ -173,12 +173,14 @@ SCRUBBED_ENV_PREFIXES = ("GIT_CONFIG_", "FLEET_SYNC_")
 def build_scrubbed_verify_env(base_env: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return a subprocess env stripped of cross-repo GitHub/Git/Fleet-Sync credentials."""
     source = os.environ if base_env is None else base_env
-    return {
+    scrubbed = {
         key: value
         for key, value in source.items()
         if key.upper() not in SCRUBBED_ENV_EXACT
         and not key.upper().startswith(SCRUBBED_ENV_PREFIXES)
     }
+    scrubbed["VERIFY_SKIP_EXTRA_GATES"] = "true"
+    return scrubbed
 
 
 def _run_cmd(

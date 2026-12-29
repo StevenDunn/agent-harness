@@ -159,3 +159,40 @@ def test_repo_starter_harness_toml_valid_and_skip_if_exists() -> None:
 
     copier_text = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert '- ".harness.toml"' in copier_text
+
+
+def test_load_harness_config_rejects_path_traversal_and_skip_dir_separators(tmp_path: Path) -> None:
+    verify = _load_verify()
+    cfg_file = tmp_path / ".harness.toml"
+    cfg_file.write_text(
+        """
+[verify]
+extra_skip_dirs = [".", "..", "nested/dir"]
+extra_json_configs = ["/etc/passwd", "../../escape.json"]
+extra_toml_configs = ["../outside.toml"]
+""",
+        encoding="utf-8",
+    )
+    cfg, errors = verify.load_harness_config(cfg_file)
+    assert cfg == verify.HarnessConfig()
+    joined = "\n".join(errors)
+    assert "entry '.' must be a single directory name" in joined
+    assert "entry '..' must be a single directory name" in joined
+    assert "entry 'nested/dir' must be a single directory name" in joined
+    assert "entry '/etc/passwd' must be a repository-relative path" in joined
+    assert "entry '../../escape.json' must be a repository-relative path" in joined
+    assert "entry '../outside.toml' must be a repository-relative path" in joined
+
+
+def test_append_extra_gates_honors_verify_skip_extra_gates_env(monkeypatch, capsys) -> None:
+    verify = _load_verify()
+    monkeypatch.setenv("VERIFY_SKIP_EXTRA_GATES", "true")
+    cfg = verify.HarnessConfig(
+        extra_gates=(verify.ExtraGate("Hook Gate", ("echo", "hook"), scope="hook"),)
+    )
+    gates: list[tuple[str, list[str]]] = []
+    verify.append_extra_gates(gates, cfg, "hook", strict_tools=True)
+    assert gates == []
+    captured = capsys.readouterr()
+    assert "disabled via VERIFY_SKIP_EXTRA_GATES=true" in captured.out
+
