@@ -274,6 +274,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "'integration' (decoupled integration/e2e/security suites only), or 'all'."
         ),
     )
+    parser.add_argument(
+        "--doctor",
+        action="store_true",
+        help="Run read-only workstation readiness diagnostics and print remediation hints.",
+    )
     return parser.parse_args(argv)
 
 
@@ -673,8 +678,92 @@ def validate_terraform_finops(infra_dir: Path) -> list[str]:
     return errors
 
 
+def run_doctor() -> int:
+    """Run read-only workstation readiness checks and print actionable remediation hints."""
+    failed = False
+    warnings = 0
+
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    if (sys.version_info.major, sys.version_info.minor) >= (3, 12):
+        print(f"[OK] Python: {py_ver} (>= 3.12)")
+    else:
+        failed = True
+        print(
+            f"[FAIL] Python: {py_ver} (< 3.12 required) -> run 'mise install'",
+            file=sys.stderr,
+        )
+
+    if ADR_INDEX_PATH.exists():
+        print(f"[OK] ADR Index: {ADR_INDEX_PATH.as_posix()} present")
+    else:
+        failed = True
+        print(f"[FAIL] ADR Index: missing {ADR_INDEX_PATH.as_posix()}", file=sys.stderr)
+
+    _, config_errors = load_harness_config()
+    if config_errors:
+        failed = True
+        print("[FAIL] Harness Config:", file=sys.stderr)
+        for err in config_errors:
+            print(f"  - {err}", file=sys.stderr)
+    elif HARNESS_CONFIG_PATH.exists():
+        print(f"[OK] Harness Config: {HARNESS_CONFIG_PATH.as_posix()} valid")
+    else:
+        print("[OK] Harness Config: not present (using defaults)")
+
+    if Path(".git").exists() and shutil.which("git"):
+        proc = subprocess.run(
+            ["git", "config", "--get", "core.hooksPath"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        hooks_path = proc.stdout.strip()
+        if hooks_path == ".githooks":
+            print("[OK] Git Hooks: core.hooksPath is '.githooks'")
+        else:
+            warnings += 1
+            current = hooks_path or "<unset>"
+            print(
+                f"[WARN] Git Hooks: core.hooksPath is {current} -> "
+                "run 'mise run setup-hooks' (or 'git config core.hooksPath .githooks')"
+            )
+
+    mise_path = Path("mise.toml")
+    if mise_path.exists():
+        try:
+            mise_data = tomllib.loads(mise_path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            failed = True
+            print(f"[FAIL] mise.toml: invalid TOML ({exc})", file=sys.stderr)
+        else:
+            tools = mise_data.get("tools", {})
+            if isinstance(tools, dict):
+                for tool_name, version in tools.items():
+                    binary = "python3" if tool_name == "python" and not shutil.which("python") else tool_name
+                    resolved = shutil.which(binary)
+                    if resolved:
+                        print(f"[OK] Tool '{tool_name}' (pinned {version}): {resolved}")
+                    else:
+                        warnings += 1
+                        print(
+                            f"[WARN] Tool '{tool_name}' (pinned {version}): "
+                            "not found on PATH -> run 'mise install'"
+                        )
+
+    if failed:
+        print("[FAIL] Doctor found blocking issues above.", file=sys.stderr)
+        return 1
+    if warnings:
+        print(f"[PASS] Doctor completed with {warnings} warning(s).")
+    else:
+        print("[PASS] Doctor: workstation is ready.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.doctor:
+        return run_doctor()
     tests_dir = Path("tests")
     strict_tools = is_strict_tools()
 
