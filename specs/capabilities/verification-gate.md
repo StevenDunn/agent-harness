@@ -18,7 +18,7 @@
 
 ## 3. Verification Inventory
 - **Unit (`--scope unit`):**
-  - `tests/test_harness_contract.py` (17 tests)
+  - `tests/test_harness_contract.py` (18 tests)
   - `tests/test_stdlib_only_scripts.py` (3 AST contract tests enforcing `ADR-0015`)
   - `tests/test_shared_constants.py` (2 tests enforcing shared `scripts/_harness_constants.py` imports)
   - `tests/test_verify_registry.py` (3 tests for `StaticCheck` registry & aggregated diagnostics)
