@@ -119,32 +119,44 @@ def load_harness_config(config_path: Path = HARNESS_CONFIG_PATH) -> tuple[Harnes
 
     extra_skip_dirs: tuple[str, ...] = ()
     if "extra_skip_dirs" in verify_section:
-        extra_skip_dirs = _parse_non_empty_str_list(
+        parsed_skips = _parse_non_empty_str_list(
             verify_section["extra_skip_dirs"], "verify.extra_skip_dirs", config_path, errors
         )
+        valid_skips: list[str] = []
+        for entry in parsed_skips:
+            if entry in {".", ".."} or "/" in entry or "\\" in entry:
+                errors.append(
+                    f"{config_path}: 'verify.extra_skip_dirs' entry '{entry}' must be a single "
+                    "directory name without path separators or '.'/'..'"
+                )
+            else:
+                valid_skips.append(entry)
+        extra_skip_dirs = tuple(valid_skips)
+
+    def _validate_relative_paths(raw_list: object, field_name: str) -> tuple[Path, ...]:
+        parsed = _parse_non_empty_str_list(raw_list, field_name, config_path, errors)
+        valid_paths: list[Path] = []
+        for raw_p in parsed:
+            p = Path(raw_p)
+            if p.is_absolute() or "\\" in raw_p or ".." in p.parts:
+                errors.append(
+                    f"{config_path}: '{field_name}' entry '{raw_p}' must be a repository-relative "
+                    "path without '..' traversal"
+                )
+            else:
+                valid_paths.append(p)
+        return tuple(valid_paths)
 
     extra_json_configs: tuple[Path, ...] = ()
     if "extra_json_configs" in verify_section:
-        extra_json_configs = tuple(
-            Path(p)
-            for p in _parse_non_empty_str_list(
-                verify_section["extra_json_configs"],
-                "verify.extra_json_configs",
-                config_path,
-                errors,
-            )
+        extra_json_configs = _validate_relative_paths(
+            verify_section["extra_json_configs"], "verify.extra_json_configs"
         )
 
     extra_toml_configs: tuple[Path, ...] = ()
     if "extra_toml_configs" in verify_section:
-        extra_toml_configs = tuple(
-            Path(p)
-            for p in _parse_non_empty_str_list(
-                verify_section["extra_toml_configs"],
-                "verify.extra_toml_configs",
-                config_path,
-                errors,
-            )
+        extra_toml_configs = _validate_relative_paths(
+            verify_section["extra_toml_configs"], "verify.extra_toml_configs"
         )
 
     extra_gates: list[ExtraGate] = []
@@ -210,6 +222,10 @@ def load_harness_config(config_path: Path = HARNESS_CONFIG_PATH) -> tuple[Harnes
     )
 
 
+def is_skip_extra_gates() -> bool:
+    return os.getenv("VERIFY_SKIP_EXTRA_GATES", "").strip().lower() in {"1", "true", "yes"}
+
+
 def append_extra_gates(
     gates: list[tuple[str, list[str]]],
     config: HarnessConfig,
@@ -224,9 +240,15 @@ def append_extra_gates(
         "all": {"hook", "unit", "integration"},
     }[scope]
 
-    for gate in config.extra_gates:
-        if gate.scope not in allowed_scopes:
-            continue
+    matching = [gate for gate in config.extra_gates if gate.scope in allowed_scopes]
+    if not matching:
+        return
+
+    if is_skip_extra_gates():
+        print("[skip] Extra gates from .harness.toml: disabled via VERIFY_SKIP_EXTRA_GATES=true")
+        return
+
+    for gate in matching:
         if gate.required_tool and not (shutil.which(gate.required_tool) or strict_tools):
             print(
                 f"[skip] {gate.name}: {gate.required_tool} binary not found on PATH "
