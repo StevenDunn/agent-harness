@@ -43,3 +43,7 @@ def test_verify_workflow_pins_tflint_in_lockstep_with_mise_and_caches_plugins() 
     assert "TF_PLUGIN_CACHE_DIR" in verify_wf
     assert 'mkdir -p "$TF_PLUGIN_CACHE_DIR"' in verify_wf
     assert "runner.temp" not in verify_wf
+
+    higher_wf = (WORKFLOWS_DIR / "higher-scope-tests.yml").read_text(encoding="utf-8")
+    assert "actions/cache@" in higher_wf
+    assert "~/.cache/pip" in higher_wf
