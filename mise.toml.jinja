@@ -34,3 +34,15 @@ run = "git config core.hooksPath .githooks"
 [tasks.doctor]
 description = "Check workstation readiness (hooks, Python, .harness.toml, pinned tools)"
 run = "python3 scripts/verify.py --doctor"
+
+[tasks.new-slice]
+description = "Scaffold a new vertical-slice plan (usage: mise run new-slice -- <slug>)"
+run = "python3 scripts/scaffold.py slice"
+
+[tasks.new-adr]
+description = "Scaffold the next numbered ADR (usage: mise run new-adr -- <slug>)"
+run = "python3 scripts/scaffold.py adr"
+
+[tasks.check-pr]
+description = "Run local PR governance pre-flight (usage: mise run check-pr -- --phase <1-4>)"
+run = "python3 scripts/check_pr_governance.py --git-diff-base origin/main"

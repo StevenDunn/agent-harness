@@ -47,6 +47,12 @@ def test_mise_toml_is_valid_and_matches_ci_versions() -> None:
     assert tasks["verify"]["run"] == "python3 scripts/verify.py"
     assert tasks["verify-integration"]["run"] == "python3 scripts/verify.py --scope integration"
     assert tasks["verify-all"]["run"] == "python3 scripts/verify.py --scope all"
+    assert tasks["doctor"]["run"] == "python3 scripts/verify.py --doctor"
+    assert tasks["new-slice"]["run"] == "python3 scripts/scaffold.py slice"
+    assert tasks["new-adr"]["run"] == "python3 scripts/scaffold.py adr"
+    assert tasks["check-pr"]["run"] == "python3 scripts/check_pr_governance.py --git-diff-base origin/main"
+    for task_header in ("[tasks.doctor]", "[tasks.new-slice]", "[tasks.new-adr]", "[tasks.check-pr]"):
+        assert task_header in mise_jinja
 
 
 def test_ruff_toml_is_valid_and_protected_by_copier() -> None:

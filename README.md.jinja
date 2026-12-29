@@ -7,16 +7,21 @@
 ```bash
 mise install          # Install pinned local tools from mise.toml
 mise run setup-hooks  # Enable local Git hooks (.githooks/pre-commit & pre-push)
+mise run doctor       # Verify workstation readiness (Python, hooks, .harness.toml, tools)
 mise run verify       # Run default deterministic verification gates
 ```
 
-Without `mise`, enable Git hooks with `git config core.hooksPath .githooks` and run `python3 scripts/verify.py`.
+Without `mise`, enable Git hooks with `git config core.hooksPath .githooks`, check readiness with `python3 scripts/verify.py --doctor`, and verify with `python3 scripts/verify.py`.
 
 ## Engineering Workflow
 
 - **Contract:** Read [AGENTS.md](AGENTS.md) (symlinked to `CLAUDE.md` and `GEMINI.md`) before making changes.
 - **Vertical Slices & Gated PRs:** Deliver features in vertical slices following the 4-phase draft PR cadence (Preamble → Implementation + Unit Tests → Higher-Scope Tests → Contracts & Living Baseline).
 - **Decisions & Controls:** Record architectural choices in [docs/adr/INDEX.md](docs/adr/INDEX.md) and maintain security controls in [docs/SECURITY_CONTROLS.md](docs/SECURITY_CONTROLS.md).
+- **Daily DevEx Helpers:**
+  - `mise run new-slice -- <slug>` (`python3 scripts/scaffold.py slice <slug>`) — scaffold `specs/changes/<slug>.md`
+  - `mise run new-adr -- <slug>` (`python3 scripts/scaffold.py adr <slug>`) — create next `ADR-NNNN` and register in `docs/adr/INDEX.md`
+  - `mise run check-pr -- --phase <1-4>` (`python3 scripts/check_pr_governance.py --git-diff-base origin/main --phase <1-4>`) — local PR phase pre-flight before pushing
 - **Verification Scopes:**
   - `python3 scripts/verify.py --scope hook` — sub-second edit/pre-commit checks
   - `python3 scripts/verify.py` — default file/function-scoped checks (`--scope unit`)

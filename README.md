@@ -72,11 +72,13 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
 │   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
 │   ├── fleet_sync.py                # Template-only central fleet drift/sync CLI (excluded)
+│   ├── scaffold.py                  # Stdlib-only slice & ADR scaffolding CLI
 │   └── verify.py                    # Single-command deterministic verification gate
 ├── mise.toml                        # Pinned local & Dev Container toolchain versions + tasks
 ├── mise.toml.jinja                  # Renders conditional Terraform/TFLint pins for new repos
 ├── ruff.toml                        # Starter Python 3.12 Ruff lint configuration
 ├── .harness.toml                    # Optional additive-only verify.py config (_skip_if_exists)
+├── README.md.jinja                  # Renders clean downstream starter README.md (_skip_if_exists)
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
 ├── infra/                           # Terraform environments & modules
@@ -140,11 +142,15 @@ git push origin v0.4.0
 `mise.toml` is the single source of truth for pinned local and container tool versions (kept in lockstep with `.github/workflows/verify.yml`):
 
 ```bash
-mise install          # Install pinned python, ruff, gitleaks, trivy (and terraform/tflint when enabled)
-mise run setup-hooks  # Enable editor-agnostic local Git hooks (.githooks/pre-commit & pre-push)
-mise run verify-hook  # Run sub-second PostToolUse hook gates
-mise run verify       # Run default file/function-scoped verification gates
-mise run verify-all   # Run all verification gates and higher-scope suites
+mise install                        # Install pinned python, ruff, gitleaks, trivy (and terraform/tflint when enabled)
+mise run setup-hooks                # Enable editor-agnostic local Git hooks (.githooks/pre-commit & pre-push)
+mise run doctor                     # Verify workstation readiness (Python, hooks, .harness.toml, pinned tools)
+mise run verify-hook                # Run sub-second PostToolUse hook gates
+mise run verify                     # Run default file/function-scoped verification gates
+mise run verify-all                 # Run all verification gates and higher-scope suites
+mise run new-slice -- <slug>        # Scaffold specs/changes/<slug>.md
+mise run new-adr -- <slug>          # Scaffold next docs/adr/ADR-NNNN-<slug>.md & register in INDEX.md
+mise run check-pr -- --phase <1-4>  # Local PR phase & Rule 6 portability pre-flight before pushing
 ```
 
 Without `mise`, enable the same native Git hooks directly via `git config core.hooksPath .githooks`. For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise`, runs `mise trust && mise install`, and activates `.githooks/` automatically. `mise.toml`, `ruff.toml`, and `.devcontainer/devcontainer.json` are all syntax-checked fail-closed by `scripts/verify.py`.
