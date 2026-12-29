@@ -44,4 +44,4 @@ jobs:
         run: copier --version
 
       - name: Run Copier E2E smoke suite
-        run: pytest -v -k "copier" tests/integration/
+        run: pytest -v -m copier tests/integration/

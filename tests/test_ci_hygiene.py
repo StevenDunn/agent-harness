@@ -71,6 +71,7 @@ def test_higher_scope_and_template_workflows_fail_closed() -> None:
     assert "pyyaml==6.0.2" in install_step["run"]
     smoke_step = next(s for s in template_steps if "pytest" in str(s.get("run", "")) and "pip install" not in str(s.get("run", "")))
     assert "[skip]" not in smoke_step["run"], "template-test.yml must fail closed without a skip guard"
+    assert "-m copier" in smoke_step["run"]
     assert "tests/integration/" in smoke_step["run"]
 
     template_text = (WORKFLOWS_DIR / "template-test.yml").read_text(encoding="utf-8")
