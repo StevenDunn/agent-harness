@@ -88,6 +88,7 @@
   - `tests/test_terraform_test_discovery.py` (2 tests validating `discover_terraform_test_dirs` across roots, reusable modules, sibling roots, `.terraform/` exclusion, and empty `infra/`).
   - `tests/test_dockerfile_pinning.py` (2 tests validating `validate_dockerfile` rejects unpinned or short-digest external `FROM` images while permitting `@sha256:<64-hex>`, `scratch`, and `AS <stage>` aliases).
   - `tests/test_pem_secret_scan.py` (2 tests validating `scan_secrets` detects RSA/EC/OpenSSH/PKCS#8 PEM private key headers while ignoring public certificates).
+  - `tests/test_stdlib_only_scripts.py` (3 AST contract tests enforcing `ADR-0015`: stdlib-only control plane for `scripts/*.py` and strictly single-file stdlib-only `scripts/check_pr_governance.py`).
 - **Higher-Scope E2E Tests (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_verify_e2e.py` (40 black-box subprocess tests validating `scripts/verify.py` across `--scope hook|unit|integration|all`, `Ruff Python Lint`, Gitleaks invocation/skip, graceful local missing-tool skips vs. `VERIFY_STRICT_TOOLS=true` fail-closed CI mode, multi-root Terraform discovery including `infra/bootstrap/`, `mise.toml`/`ruff.toml`/`.devcontainer/devcontainer.json` syntax gates, `USER root:root` and `ghs_` token detection, single- and multiline regex `PreToolUse` hooks including `rule-7-approved` self-labeling blocking, and live `.githooks/pre-commit` Git commit blocking end-to-end).
   - `tests/integration/test_pr_governance_e2e.py` (14 black-box subprocess tests validating `scripts/check_pr_governance.py` against PR bodies, Phase 1 `## Why / Motivation` prose rules, `specs/changes/archive/` boundaries, Phase 4 example config contracts under runtime prefixes, changed-file lists, mocked `gh` CLI gating-PR checks, `PORTABILITY_DENYLIST`, `dependabot[bot]` allowlist/path-fence/opt-out flows, trusted base-branch validator execution rejecting tampered PR-head scripts, and `rule-7-approved` label + `ALLOWED_RULE7_BOTS` Rule 7 exception authorization).
@@ -120,3 +121,4 @@
 - `docs/adr/ADR-0012-github-repository-governance-blueprint.md`
 - `docs/adr/ADR-0013-parallel-vertical-slices.md`
 - `docs/adr/ADR-0014-oidc-plan-apply-role-split.md`
+- `docs/adr/ADR-0015-stdlib-only-control-plane.md`

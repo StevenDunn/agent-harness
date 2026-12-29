@@ -3,6 +3,8 @@
 from pathlib import Path
 import re
 
+from _yaml_helpers import iter_workflow_steps, load_workflow_yaml
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 
@@ -18,17 +20,14 @@ def test_all_github_actions_are_pinned_to_40_char_commit_sha() -> None:
 
     checked_uses = 0
     for wf in workflow_files:
-        for line_no, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
-            stripped = line.strip()
-            if stripped.startswith("#"):
+        data = load_workflow_yaml(wf)
+        for job_id, step in iter_workflow_steps(data):
+            target = step.get("uses")
+            if not target:
                 continue
-            match = re.match(r"^(?:-\s*)?uses:\s*(.+)$", stripped)
-            if not match:
-                continue
-            target = match.group(1).strip()
             checked_uses += 1
-            assert SHA_PINNED_USES_RE.match(target), (
-                f"{wf.name}:{line_no} uses mutable or non-SHA Action ref: {target}"
+            assert SHA_PINNED_USES_RE.match(str(target).strip()), (
+                f"{wf.name} (job {job_id}) uses mutable or non-SHA Action ref: {target}"
             )
     assert checked_uses >= 10
 
@@ -114,28 +113,15 @@ def test_all_checkout_steps_disable_persist_credentials() -> None:
 
     checked_steps = 0
     for wf in workflow_files:
-        lines = wf.read_text(encoding="utf-8").splitlines()
-        for idx, line in enumerate(lines):
-            stripped = line.strip()
-            if stripped.startswith("#"):
-                continue
-            if not re.match(r"^(?:-\s*)?uses:\s*actions/checkout@", stripped):
+        data = load_workflow_yaml(wf)
+        for job_id, step in iter_workflow_steps(data):
+            uses = str(step.get("uses") or "")
+            if not uses.startswith("actions/checkout@"):
                 continue
             checked_steps += 1
-            base_indent = len(line) - len(line.lstrip())
-            step_block: list[str] = []
-            for follow in lines[idx + 1 :]:
-                follow_stripped = follow.strip()
-                if not follow_stripped or follow_stripped.startswith("#"):
-                    continue
-                follow_indent = len(follow) - len(follow.lstrip())
-                if follow_indent < base_indent or (
-                    follow_indent == base_indent and follow_stripped.startswith("-")
-                ):
-                    break
-                step_block.append(follow_stripped)
-            assert "persist-credentials: false" in step_block, (
-                f"{wf.name}:{idx + 1} actions/checkout step must set 'persist-credentials: false'"
+            step_with = step.get("with") or {}
+            assert isinstance(step_with, dict) and step_with.get("persist-credentials") is False, (
+                f"{wf.name} (job {job_id}) actions/checkout step must set 'persist-credentials: false'"
             )
     assert checked_steps >= 10
 
