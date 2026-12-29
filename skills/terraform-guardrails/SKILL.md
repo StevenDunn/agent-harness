@@ -34,3 +34,11 @@ description: Author, review, or modify Terraform infrastructure modules, IAM pol
 ## If Validation, TFLint, or Checkov Fail
 1. Read the exact rule ID (e.g., `CKV_AWS_18` or `terraform_required_providers`) and resource address.
 2. Fix the root security or quality control in Terraform rather than adding skip annotations.
+
+## FinOps & Cost Hygiene
+- **Design-time cost defaults:**
+  - Prefer free **Gateway VPC Endpoints** (S3, DynamoDB) over NAT Gateways or paid Interface VPC Endpoints whenever traffic allows. Use a single NAT Gateway in non-prod and justify multi-AZ NAT explicitly in prod.
+  - Default to current-generation **Graviton** compute (`arm64`, `t4g`, `m7g`, `c7g`, `r7g`), `gp3` EBS/RDS storage (never legacy `gp2` or `t2`/`m4`/`c4`/`r4` families), and serverless/on-demand billing (`PAY_PER_REQUEST` DynamoDB, Lambda/Fargate) for spiky or low-traffic workloads.
+  - Always set explicit `retention_in_days` on every `aws_cloudwatch_log_group` (`14`–`30` days for non-prod, `90`+ days for prod) and avoid avoidable per-resource fixed costs (redundant KMS CMKs at $1/mo each, unattached EIPs, idle dev RDS instances).
+- **Mandatory Phase 1 `## Cost Impact` for Terraform slices:** Whenever a Terraform Phase 1 spec (`specs/changes/<slug>.md`) introduces new recurring fixed-cost resources (e.g., NAT Gateways, RDS, EKS, KMS CMKs, Interface VPC Endpoints, provisioned capacity), include a brief `## Cost Impact` section estimating the recurring cost drivers before Phase 1 approval.
+- **Account-level runtime FinOps baseline:** Every AWS account governance repository (e.g., platform guardrails) should provision **AWS Budgets** (actual and forecasted spend alerts at `50%`, `80%`, and `100%`), **AWS Cost Anomaly Detection** (monitor + alert subscription), and activate **Cost Allocation Tags** (`Project`, `Environment`, `Owner`) in AWS Billing so `default_tags` appear in Cost Explorer.
