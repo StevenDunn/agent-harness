@@ -22,3 +22,13 @@ def test_agents_md_and_skill_codify_split_plan_apply_oidc_roles() -> None:
     # Invalid OIDC sub claim syntax must never reappear
     assert "@ORG_ID" not in skill
     assert "@REPO_ID" not in skill
+
+
+def test_skill_denies_dataplane_secret_reads_on_plan_role() -> None:
+    skill = (REPO_ROOT / "skills" / "terraform-guardrails" / "SKILL.md").read_text(encoding="utf-8")
+    assert "ReadOnlyAccess" in skill
+    assert "explicit `Deny`" in skill
+    assert "secretsmanager:GetSecretValue" in skill
+    assert "ssm:GetParameter*" in skill
+    assert "kms:Decrypt" in skill
+
