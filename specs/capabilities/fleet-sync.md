@@ -14,10 +14,10 @@
 
 ## 3. Verification Inventory
 - **Unit (`--scope unit`):**
-  - `tests/test_fleet_sync.py` (8 tests)
+  - `tests/test_fleet_sync.py` (14 tests — 100% unit statement coverage of `scripts/fleet_sync.py`)
   - `tests/test_readme_jinja.py` (2 tests)
 - **Higher-Scope E2E (`--scope integration` & `template-test.yml`):**
-  - `tests/integration/test_fleet_sync_e2e.py` (6 black-box subprocess tests)
+  - `tests/integration/test_fleet_sync_e2e.py` (7 black-box subprocess tests, including inline conflict-marker and failed hook-verification reporting)
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests)
 
 ## Related Decisions
