@@ -405,10 +405,7 @@ def test_verify_e2e_ruff_skips_gracefully_when_absent_from_path(tmp_path: Path) 
 
 def test_githooks_pre_commit_blocks_secret_and_allows_clean_commit(tmp_path: Path) -> None:
     _seed_minimal_repo(tmp_path)
-    (tmp_path / "scripts").mkdir()
-    shutil.copy2(VERIFY_SCRIPT, tmp_path / "scripts" / "verify.py")
-    shutil.copy2(REPO_ROOT / "scripts" / "_harness_constants.py", tmp_path / "scripts" / "_harness_constants.py")
-    shutil.copy2(REPO_ROOT / "ruff.toml", tmp_path / "ruff.toml")
+    seed_minimal_repo(tmp_path, copy_scripts=True)
     (tmp_path / ".githooks").mkdir()
     for hook_name in ("pre-commit", "pre-push"):
         dst_hook = tmp_path / ".githooks" / hook_name
