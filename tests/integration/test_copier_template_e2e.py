@@ -73,6 +73,8 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".github/workflows/terraform.yml",
         "mise.toml",
         "ruff.toml",
+        ".harness.toml",
+        "scripts/_harness_constants.py",
         "scripts/check_command.py",
         "scripts/check_pr_governance.py",
         "scripts/verify.py",
@@ -128,6 +130,7 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         ".github/workflows/fleet-sync.yml",
         ".github/workflows/terraform.yml.jinja",
         "scripts/fleet_sync.py",
+        "docs/ARCHITECTURE.md",
         "docs/runbooks/fleet-copier-sync.md",
         "docs/adr/ADR-0002-copier-template-sync.md",
         "docs/adr/ADR-0003-python-docker-security-guardrails.md",
@@ -142,6 +145,8 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
         "docs/adr/ADR-0012-github-repository-governance-blueprint.md",
         "docs/adr/ADR-0013-parallel-vertical-slices.md",
         "docs/adr/ADR-0014-oidc-plan-apply-role-split.md",
+        "docs/adr/ADR-0015-stdlib-only-control-plane.md",
+        "docs/adr/ADR-0016-harness-toml-downstream-config.md",
         "docs/adr/INDEX.md.jinja",
         "docs/SECURITY_CONTROLS.md.jinja",
         "mise.toml.jinja",
@@ -230,6 +235,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     custom_mise = '[tools]\npython = "3.12"\nnode = "22"\n'
     custom_devcontainer = '{"name": "smoke-update-custom", "remoteUser": "vscode"}\n'
     custom_ruff = 'target-version = "py312"\nline-length = 100\n'
+    custom_harness = '[verify]\nextra_skip_dirs = ["custom_vendor"]\n'
     custom_dependabot = 'version: 2\nupdates:\n  - package-ecosystem: "terraform"\n    directory: "/infra"\n'
     custom_codeowners = "* @example-org/platform-team\n"
 
@@ -248,6 +254,7 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     (dst / ".devcontainer").mkdir(exist_ok=True)
     (dst / ".devcontainer" / "devcontainer.json").write_text(custom_devcontainer, encoding="utf-8")
     (dst / "ruff.toml").write_text(custom_ruff, encoding="utf-8")
+    (dst / ".harness.toml").write_text(custom_harness, encoding="utf-8")
 
     _run(["git", "add", "-A"], cwd=dst)
     _run(["git", "commit", "-m", "initial commit with downstream customizations"], cwd=dst)
@@ -277,14 +284,17 @@ def test_copier_update_preserves_skip_if_exists_files(tmp_path: Path) -> None:
     assert (dst / "mise.toml").read_text(encoding="utf-8") == custom_mise
     assert (dst / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8") == custom_devcontainer
     assert (dst / "ruff.toml").read_text(encoding="utf-8") == custom_ruff
+    assert (dst / ".harness.toml").read_text(encoding="utf-8") == custom_harness
 
     # Symlinks preserved & template-only files still excluded
     for link_name in ("CLAUDE.md", "GEMINI.md"):
         assert (dst / link_name).is_symlink()
         assert (dst / link_name).readlink() == Path("AGENTS.md")
+    assert (dst / "scripts" / "_harness_constants.py").is_file()
     assert not (dst / ".github" / "workflows" / "template-test.yml").exists()
     assert not (dst / ".github" / "workflows" / "fleet-sync.yml").exists()
     assert not (dst / "scripts" / "fleet_sync.py").exists()
+    assert not (dst / "docs" / "ARCHITECTURE.md").exists()
     tests_dir = dst / "tests"
     if tests_dir.exists():
         assert [p for p in tests_dir.rglob("*") if p.is_file()] == []
