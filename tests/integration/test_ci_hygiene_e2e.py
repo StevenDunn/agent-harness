@@ -28,6 +28,13 @@ def test_downstream_propagated_workflows_enforce_ci_hygiene_end_to_end() -> None
         assert "runner.temp" not in text, (
             f"{wf_path.name} must not use runner.temp in workflow/job env blocks"
         )
+        checkout_count = len(re.findall(r"uses:\s*actions/checkout@", text))
+        no_persist_count = len(re.findall(r"persist-credentials:\s*false", text))
+        assert checkout_count >= 1
+        assert no_persist_count == checkout_count, (
+            f"{wf_path.name} has {checkout_count} actions/checkout steps but only "
+            f"{no_persist_count} 'persist-credentials: false' settings"
+        )
 
     # Verify TFLint lockstep between verify.yml, mise.toml, and mise.toml.jinja
     verify_text = (WORKFLOWS_DIR / "verify.yml").read_text(encoding="utf-8")
