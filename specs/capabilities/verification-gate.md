@@ -41,6 +41,7 @@
   - `tests/integration/test_terraform_test_discovery_e2e.py` (1 test)
   - `tests/integration/test_dockerfile_pinning_e2e.py` (1 test)
   - `tests/integration/test_pem_secret_scan_e2e.py` (1 test)
+  - `tests/integration/test_unit_coverage_e2e.py` (1 test — stdlib `dis.findlinestarts` + `trace` gate permanently enforcing **100.0%** unit statement coverage across every file in `scripts/*.py`)
 
 ## Related Decisions
 - `docs/adr/ADR-0001-harness.md`
