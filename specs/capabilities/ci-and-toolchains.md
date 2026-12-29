@@ -9,11 +9,14 @@
 - Every `uses:` Action reference across all workflows is pinned to an immutable 40-character lowercase hex commit SHA (zero floating `@vN` tags), and every `actions/checkout` step explicitly sets `persist-credentials: false` so `GITHUB_TOKEN` is never persisted in `.git/config`.
 - Every workflow job enforces `timeout-minutes: 10` and workflow-level `concurrency` with `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` (keeping `main` push/schedule runs serialized while cancelling superseded PR runs).
 - Binary tarball downloads in `.github/workflows/verify.yml` (`trivy_0.77.0_Linux-64bit.tar.gz`, `gitleaks_8.30.1_linux_x64.tar.gz`) download to `/tmp`, verify their official release SHA-256 digests via `sha256sum -c -` prior to `tar -xzf` extraction, and remove temporary archives.
-- CI tool installs use exact pins (`tflint_version: "v0.55.0"` locked to `mise.toml`, exact `==` Python `pip` pins) and SHA-pinned `actions/cache` for `~/.cache/pip` (in both `verify.yml` and `higher-scope-tests.yml`) and `TF_PLUGIN_CACHE_DIR` (`/tmp/terraform-plugin-cache`).
+- CI tool installs use exact pins (`tflint_version: "v0.55.0"` locked to `mise.toml`, exact `==` Python `pip` pins including test-only `pyyaml==6.0.2` alongside `pytest==9.2.0` in `verify.yml` and `higher-scope-tests.yml`) and SHA-pinned `actions/cache` for `~/.cache/pip` (in both `verify.yml` and `higher-scope-tests.yml`) and `TF_PLUGIN_CACHE_DIR` (`/tmp/terraform-plugin-cache`).
+- Workflow contract and E2E tests (`tests/test_supply_chain.py`, `tests/test_ci_hygiene.py`, `tests/integration/test_ci_hygiene_e2e.py`) parse `.github/workflows/*.yml` and `terraform.yml.jinja` using a shared test-only `PyYAML` helper (`tests/_yaml_helpers.py` via `yaml.safe_load`), keeping `scripts/*.py` strictly stdlib-only (`ADR-0015`).
 - Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` by default (with a commented opt-in `pip` block for repositories that add `requirements.txt` or `pyproject.toml`) and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can enable `pip` or add other ecosystems safely.
 - Opt-in `.github/workflows/terraform.yml.jinja` renders a complete Terraform GitOps + FinOps starter workflow (`"infra/**"` triggers, `environment: prod` + `$GITHUB_STEP_SUMMARY` on `apply`, configurable job-level `vars.TF_WORKING_DIR`, split `AWS_PLAN_ROLE_ARN`/`AWS_APPLY_ROLE_ARN` OIDC roles, opt-in Infracost PR diff + hard monthly cap, and detect-only daily drift alerting).
 
 ## 3. Verification Inventory
+- **Shared Test Helpers:**
+  - `tests/_yaml_helpers.py` (`load_workflow_yaml`, `iter_workflow_steps` via `yaml.safe_load`)
 - **Unit (`--scope unit`):**
   - `tests/test_toolchain.py` (6 tests)
   - `tests/test_supply_chain.py` (5 tests)
