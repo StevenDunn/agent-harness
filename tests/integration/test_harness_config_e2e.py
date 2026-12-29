@@ -139,3 +139,50 @@ required_tool = "nonexistent_harness_tool_999"
     strict_proc = _run_verify(repo, "--scope", "integration", extra_env={"VERIFY_STRICT_TOOLS": "true"})
     assert strict_proc.returncode == 1
     assert "Missing Binary Gate" in strict_proc.stderr
+
+
+def test_harness_toml_e2e_skip_extra_gates_and_reject_path_traversal(tmp_path: Path) -> None:
+    repo = _seed_repo(tmp_path)
+    (repo / ".harness.toml").write_text(
+        """
+[[verify.extra_gates]]
+name = "Untrusted Hook Gate"
+command = ["python3", "-c", "import sys; sys.exit(99)"]
+scope = "hook"
+""",
+        encoding="utf-8",
+    )
+
+    # Without VERIFY_SKIP_EXTRA_GATES, the hook gate executes and fails
+    normal_proc = _run_verify(repo, "--scope", "hook")
+    assert normal_proc.returncode == 1
+    assert "[FAIL] Gate failed: Untrusted Hook Gate" in normal_proc.stderr
+
+    # With VERIFY_SKIP_EXTRA_GATES=true (as set by scripts/fleet_sync.py), extra_gates are skipped
+    skipped_proc = _run_verify(
+        repo,
+        "--scope",
+        "hook",
+        extra_env={"VERIFY_SKIP_EXTRA_GATES": "true"},
+    )
+    assert skipped_proc.returncode == 0, f"stdout={skipped_proc.stdout}\nstderr={skipped_proc.stderr}"
+    assert "disabled via VERIFY_SKIP_EXTRA_GATES=true" in skipped_proc.stdout
+
+    # Even with VERIFY_SKIP_EXTRA_GATES=true, path-traversal in .harness.toml still fails closed
+    (repo / ".harness.toml").write_text(
+        """
+[verify]
+extra_json_configs = ["../../outside.json"]
+""",
+        encoding="utf-8",
+    )
+    traversal_proc = _run_verify(
+        repo,
+        "--scope",
+        "hook",
+        extra_env={"VERIFY_SKIP_EXTRA_GATES": "true"},
+    )
+    assert traversal_proc.returncode == 1
+    assert "[FAIL] Harness config validation failed:" in traversal_proc.stderr
+    assert "must be a repository-relative path without '..' traversal" in traversal_proc.stderr
+
