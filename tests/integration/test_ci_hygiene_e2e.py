@@ -11,6 +11,11 @@ import tomllib
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 
+if str(REPO_ROOT / "tests") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "tests"))
+
+from _yaml_helpers import iter_workflow_steps, load_workflow_yaml  # noqa: E402
+
 
 def test_downstream_propagated_workflows_enforce_ci_hygiene_end_to_end() -> None:
     downstream_workflows = [
@@ -21,20 +26,31 @@ def test_downstream_propagated_workflows_enforce_ci_hygiene_end_to_end() -> None
     ]
     for wf_path in downstream_workflows:
         text = wf_path.read_text(encoding="utf-8")
-        assert "timeout-minutes: 10" in text, f"{wf_path.name} missing timeout-minutes: 10"
-        assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text, (
-            f"{wf_path.name} missing PR cancel-in-progress concurrency"
-        )
         assert "runner.temp" not in text, (
             f"{wf_path.name} must not use runner.temp in workflow/job env blocks"
         )
-        checkout_count = len(re.findall(r"uses:\s*actions/checkout@", text))
-        no_persist_count = len(re.findall(r"persist-credentials:\s*false", text))
-        assert checkout_count >= 1
-        assert no_persist_count == checkout_count, (
-            f"{wf_path.name} has {checkout_count} actions/checkout steps but only "
-            f"{no_persist_count} 'persist-credentials: false' settings"
+        data = load_workflow_yaml(wf_path)
+        jobs = data.get("jobs") or {}
+        assert jobs, f"{wf_path.name} has no jobs"
+        for job_id, job_cfg in jobs.items():
+            assert job_cfg.get("timeout-minutes") == 10, (
+                f"{wf_path.name} (job {job_id}) missing timeout-minutes: 10"
+            )
+        concurrency = data.get("concurrency") or {}
+        assert concurrency.get("cancel-in-progress") == "${{ github.event_name == 'pull_request' }}", (
+            f"{wf_path.name} missing PR cancel-in-progress concurrency"
         )
+        checkout_steps = [
+            step
+            for _job_id, step in iter_workflow_steps(data)
+            if str(step.get("uses") or "").startswith("actions/checkout@")
+        ]
+        assert len(checkout_steps) >= 1
+        for step in checkout_steps:
+            step_with = step.get("with") or {}
+            assert isinstance(step_with, dict) and step_with.get("persist-credentials") is False, (
+                f"{wf_path.name} actions/checkout step missing 'persist-credentials: false'"
+            )
 
     # Verify TFLint lockstep between verify.yml, mise.toml, and mise.toml.jinja
     verify_text = (WORKFLOWS_DIR / "verify.yml").read_text(encoding="utf-8")
