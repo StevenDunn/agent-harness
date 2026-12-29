@@ -589,4 +589,46 @@ def test_check_command_e2e_blocks_rule7_approved_self_labeling() -> None:
     assert proc_ok.returncode == 0, proc_ok.stderr
 
 
+def test_verify_and_check_command_e2e_followup_hardening(tmp_path: Path) -> None:
+    check_cmd = REPO_ROOT / "scripts" / "check_command.py"
+
+    # 1) Multiline shell continuation must still be blocked by check_command.py
+    for cmd in (
+        "terraform apply \\\n  -auto-approve",
+        "gh pr edit 42 \\\n  --add-label rule-7-approved",
+    ):
+        env_cmd = os.environ.copy()
+        env_cmd["TOOL_INPUT"] = cmd
+        proc = subprocess.run(
+            [sys.executable, str(check_cmd), "--gemini"],
+            capture_output=True,
+            text=True,
+            env=env_cmd,
+        )
+        assert proc.returncode == 2, f"Expected multiline command to be blocked: {cmd}"
+
+    # 2) Dockerfile USER root:root must fail closed in scripts/verify.py --scope hook
+    _seed_minimal_repo(tmp_path)
+    digest = "b" * 64
+    (tmp_path / ".dockerignore").write_text(".git\n", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        f"FROM gcr.io/distroless/python3-debian12@sha256:{digest}\nUSER root:root\n",
+        encoding="utf-8",
+    )
+    proc_docker = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert proc_docker.returncode == 1
+    assert "must not run as root" in proc_docker.stderr
+
+    # 3) GitHub ghs_ token must fail closed in scripts/verify.py --scope hook
+    (tmp_path / "Dockerfile").unlink()
+    token_prefix = "ghs_"
+    (tmp_path / "leaked.env").write_text(
+        f"TOKEN={token_prefix}{'X' * 36}\n", encoding="utf-8"
+    )
+    proc_secret = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert proc_secret.returncode == 1
+    assert "leaked.env:1: potential hardcoded secret" in proc_secret.stderr
+
+
+
 
