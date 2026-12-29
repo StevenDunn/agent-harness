@@ -62,7 +62,7 @@
 - Every `uses:` Action reference across all workflows is pinned to an immutable 40-character lowercase hex commit SHA (zero floating `@vN` tags).
 - Every workflow job enforces `timeout-minutes: 10` and workflow-level `concurrency` with `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` (keeping `main` push/schedule runs serialized while cancelling superseded PR runs).
 - Binary tarball downloads in `.github/workflows/verify.yml` (`trivy_0.77.0_Linux-64bit.tar.gz`, `gitleaks_8.30.1_linux_x64.tar.gz`) download to `/tmp`, verify their official release SHA-256 digests via `sha256sum -c -` prior to `tar -xzf` extraction, and remove temporary archives.
-- CI tool installs use exact pins (`tflint_version: "v0.55.0"` locked to `mise.toml`, exact `==` Python `pip` pins) and SHA-pinned `actions/cache` for `~/.cache/pip` and `TF_PLUGIN_CACHE_DIR` (`/tmp/terraform-plugin-cache`).
+- CI tool installs use exact pins (`tflint_version: "v0.55.0"` locked to `mise.toml`, exact `==` Python `pip` pins) and SHA-pinned `actions/cache` for `~/.cache/pip` (in both `verify.yml` and `higher-scope-tests.yml`) and `TF_PLUGIN_CACHE_DIR` (`/tmp/terraform-plugin-cache`).
 - Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` by default (with a commented opt-in `pip` block for repositories that add `requirements.txt` or `pyproject.toml`) and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can enable `pip` or add other ecosystems safely.
 
 ### 10. GitHub Repository Governance Blueprint (`.github/CODEOWNERS`, `docs/contracts/github-main-ruleset.json`, `docs/runbooks/branch-protection.md`)
