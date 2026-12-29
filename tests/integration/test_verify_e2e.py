@@ -670,6 +670,22 @@ def test_verify_e2e_resolves_shared_constants_from_arbitrary_cwd(tmp_path: Path)
     assert "[PASS] All deterministic gates succeeded." in proc.stdout
 
 
+def test_verify_e2e_prints_gate_timing_and_actionable_fix_hints(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    ok_proc = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert ok_proc.returncode == 0, ok_proc.stderr
+    assert "[PASS] ADR Index Check (" in ok_proc.stdout
+    assert "[INFO] Completed " in ok_proc.stdout
+
+    # Trigger Dockerfile failure and confirm actionable Hint is emitted
+    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\nUSER root\n", encoding="utf-8")
+    bad_proc = _run_verify(tmp_path, extra_args=["--scope", "hook"])
+    assert bad_proc.returncode == 1
+    assert "[FAIL] Dockerfile hardening validation failed:" in bad_proc.stderr
+    assert "Hint: Ensure .dockerignore exists" in bad_proc.stderr
+
+
+
 
 
 
