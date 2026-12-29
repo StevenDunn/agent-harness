@@ -157,7 +157,18 @@ def test_evaluate_pr_governance_gating_and_rule7_exception(tmp_path: Path) -> No
     assert errors == []
     assert any("Verified gating PR #30 is MERGED" in msg for msg in info)
 
-    # Rule 7 exception bypasses phase/gating checks but STILL enforces portability denylist
+    # Unlabeled Rule 7 exception must fail closed (cannot self-approve via PR body alone)
+    errors, info = check_pr_governance.evaluate_pr_governance(
+        body=_make_pr_body([], extra="<!-- rule-7-exception: Unapproved self-bypass -->"),
+        changed_files=["README.md"],
+        repo_root=tmp_path,
+        denylist=[],
+    )
+    assert any("not authorized" in err and "rule-7-approved" in err for err in errors)
+    assert not any("Rule 7 exception declared and authorized" in msg for msg in info)
+
+    # Rule 7 exception authorized via rule-7-approved label bypasses phase/gating checks
+    # but STILL enforces portability denylist
     leaked_file = tmp_path / "README.md"
     leaked_file.write_text("Owner handle: forbidden-corp-handle\n", encoding="utf-8")
     errors, info = check_pr_governance.evaluate_pr_governance(
@@ -165,25 +176,42 @@ def test_evaluate_pr_governance_gating_and_rule7_exception(tmp_path: Path) -> No
         changed_files=["README.md"],
         repo_root=tmp_path,
         denylist=["forbidden-corp-handle"],
+        pr_labels=["rule-7-approved"],
     )
-    assert any("Rule 7 exception declared" in msg for msg in info)
+    assert any("Rule 7 exception declared and authorized via label 'rule-7-approved'" in msg for msg in info)
     assert len(errors) == 1
     assert "Portability violation (Rule 6)" in errors[0]
+
+    # Rule 7 exception authorized via ALLOWED_RULE7_BOTS passes without label
+    errors, info = check_pr_governance.evaluate_pr_governance(
+        body=_make_pr_body([], extra="<!-- rule-7-exception: Automated Fleet Sync -->"),
+        changed_files=["README.md"],
+        repo_root=tmp_path,
+        denylist=[],
+        pr_author="fleet-sync[bot]",
+        allowed_rule7_bots=["fleet-sync[bot]"],
+    )
+    assert errors == []
+    assert any("authorized bot 'fleet-sync[bot]'" in msg for msg in info)
 
 
 def test_pr_governance_workflow_and_copier_contract() -> None:
     workflow = (REPO_ROOT / ".github/workflows/pr-governance.yml").read_text(encoding="utf-8")
     assert "pull_request:" in workflow
     assert "edited" in workflow
+    assert "labeled" in workflow
+    assert "unlabeled" in workflow
     assert "contents: read" in workflow
     assert "pull-requests: read" in workflow
     assert "scripts/check_pr_governance.py" in workflow
     assert "--verify-gating-pr" in workflow
     assert "vars.PORTABILITY_DENYLIST" in workflow
-    # Ensure PR body and author are passed via env rather than interpolated directly into run shell
+    # Ensure PR body, author, and labels are passed via env rather than interpolated directly into run shell
     assert "PR_BODY: ${{ github.event.pull_request.body }}" in workflow
     assert "PR_AUTHOR: ${{ github.event.pull_request.user.login }}" in workflow
+    assert "PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}" in workflow
     assert "ALLOWED_DEPENDENCY_BOTS: ${{ vars.ALLOWED_DEPENDENCY_BOTS }}" in workflow
+    assert "ALLOWED_RULE7_BOTS: ${{ vars.ALLOWED_RULE7_BOTS }}" in workflow
 
     copier = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert "pr-governance.yml" not in copier

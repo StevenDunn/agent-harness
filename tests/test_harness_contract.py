@@ -127,6 +127,11 @@ def test_check_command_blocks_regex_variants_and_allows_safe_commands() -> None:
         "aws --profile prod iam create-access-key --user-name bot",
         "aws organizations close-account --account-id 123456789012",
         "aws --region us-east-1 organizations close-account",
+        "gh pr edit 42 --add-label rule-7-approved",
+        "gh pr edit 42 --add-label 'docs,rule-7-approved'",
+        "gh pr create --draft --label rule-7-approved",
+        "gh issue edit 42 --add-label rule-7-approved",
+        "gh api repos/org/repo/issues/42/labels -f labels[]=rule-7-approved",
     ]
     for cmd in blocked:
         assert checker.find_violation(cmd) is not None, f"Expected command to be blocked: {cmd}"
@@ -140,6 +145,8 @@ def test_check_command_blocks_regex_variants_and_allows_safe_commands() -> None:
         "aws iam list-access-keys",
         "aws organizations list-accounts",
         "python3 scripts/verify.py --scope all",
+        "gh pr edit 42 --add-label documentation",
+        "gh pr list --label rule-7-approved",
     ]
     for cmd in allowed:
         assert checker.find_violation(cmd) is None, f"Expected safe command to be allowed: {cmd}"
