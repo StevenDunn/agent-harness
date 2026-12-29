@@ -439,3 +439,12 @@ def test_discover_terraform_roots_includes_bootstrap_and_envs_excludes_modules(
         "flat_infra"
     ]
 
+
+def test_readme_documents_harness_toml_and_skip_if_exists_parity() -> None:
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "### Customizing Verification (`.harness.toml`)" in readme
+    assert "[[verify.extra_gates]]" in readme
+    for expected in (".harness.toml", ".github/workflows/terraform.yml"):
+        assert f"`{expected}`" in readme, f"README.md missing _skip_if_exists entry: {expected}"
+
+
