@@ -103,6 +103,7 @@ def test_agent_hooks_json_and_command_parity() -> None:
         "Bash(aws iam create-access-key*)",
         "Bash(aws organizations close-account*)",
         "Bash(rm -rf /*)",
+        "Bash(gh *rule-7-approved*)",
     ):
         assert prefix in deny_rules
 
@@ -115,6 +116,7 @@ def test_check_command_blocks_regex_variants_and_allows_safe_commands() -> None:
         "terraform destroy -auto-approve",
         "terraform -chdir=infra/envs/dev apply -auto-approve",
         "terraform -chdir=infra/envs/prod destroy --auto-approve=true",
+        "terraform apply \\\n  -auto-approve",
         "tofu -chdir=infra/envs/dev apply -auto-approve",
         'TF_CLI_ARGS_apply="-auto-approve" terraform apply',
         "TF_CLI_ARGS_destroy=-auto-approve terraform destroy",
@@ -125,9 +127,11 @@ def test_check_command_blocks_regex_variants_and_allows_safe_commands() -> None:
         "rm -rf / --no-preserve-root",
         "aws iam create-access-key",
         "aws --profile prod iam create-access-key --user-name bot",
+        "aws iam \\\n  create-access-key",
         "aws organizations close-account --account-id 123456789012",
         "aws --region us-east-1 organizations close-account",
         "gh pr edit 42 --add-label rule-7-approved",
+        "gh pr edit 42 \\\n  --add-label rule-7-approved",
         "gh pr edit 42 --add-label 'docs,rule-7-approved'",
         "gh pr create --draft --label rule-7-approved",
         "gh issue edit 42 --add-label rule-7-approved",
@@ -154,6 +158,34 @@ def test_check_command_blocks_regex_variants_and_allows_safe_commands() -> None:
     assert checker.extract_command("gemini", {"TOOL_INPUT": "echo hi"}, "") == "echo hi"
     assert checker.extract_command("claude", {}, '{"tool_input": {"command": "echo hi"}}') == "echo hi"
     assert checker.extract_command("claude", {}, "") == ""
+
+
+def test_verify_blocks_dockerfile_root_group_and_github_token_prefixes(tmp_path: Path, monkeypatch) -> None:
+    verify_mod = _load_verify_module()
+    monkeypatch.chdir(tmp_path)
+    digest = "a" * 64
+    (tmp_path / ".dockerignore").write_text(".git\n", encoding="utf-8")
+
+    for bad_user in ("USER root:root", "USER root # comment", "USER 0:0 # root"):
+        (tmp_path / "Dockerfile").write_text(
+            f"FROM gcr.io/distroless/python3-debian12@sha256:{digest}\n{bad_user}\n",
+            encoding="utf-8",
+        )
+        errors = verify_mod.validate_dockerfile()
+        assert any("must not run as root" in err for err in errors), (
+            f"Expected {bad_user!r} to be rejected, got {errors}"
+        )
+
+    # Verify all GitHub token prefixes (ghp_, gho_, ghu_, ghs_, ghr_) trigger scan_secrets
+    (tmp_path / "Dockerfile").unlink()
+    for prefix in ("ghp_", "gho_", "ghu_", "ghs_", "ghr_"):
+        token_file = tmp_path / f"{prefix}sample.txt"
+        token_file.write_text(f"TOKEN={prefix}{'A' * 36}\n", encoding="utf-8")
+        secret_errors = verify_mod.scan_secrets()
+        assert any(f"{prefix}sample.txt:1" in err for err in secret_errors), (
+            f"Expected {prefix} token to be detected"
+        )
+        token_file.unlink()
 
 
 def test_copier_configuration_exclusions_and_templates() -> None:

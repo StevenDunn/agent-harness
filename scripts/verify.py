@@ -14,7 +14,7 @@ import tomllib
 SECRET_PATTERNS = [
     re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}"),
     re.compile(r"(?i)aws_secret_access_key\s*=\s*['\"][^'\"]+['\"]"),
-    re.compile(r"\bghp_[A-Za-z0-9]{36}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
     re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
 ]
@@ -35,7 +35,7 @@ TOML_CONFIG_FILES = [
 
 DECOUPLED_TEST_DIRS = ("integration", "e2e", "security")
 
-ROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+(?:root|0(?::\S*)?)\s*$")
+ROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+(?:root|0)(?::\S*)?(?:\s+#.*)?$")
 NONROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+\S+")
 
 

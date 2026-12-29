@@ -5,7 +5,8 @@
       "Bash(terraform destroy -auto-approve*)",
       "Bash(aws iam create-access-key*)",
       "Bash(aws organizations close-account*)",
-      "Bash(rm -rf /*)"
+      "Bash(rm -rf /*)",
+      "Bash(gh *rule-7-approved*)"
     ]
   },
   "hooks": {
