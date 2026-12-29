@@ -19,15 +19,15 @@
 - **Shared Test Helpers:**
   - `tests/_yaml_helpers.py` (`load_workflow_yaml`, `iter_workflow_steps` via `yaml.safe_load`)
 - **Unit (`--scope unit`):**
-  - `tests/test_toolchain.py` (6 tests)
-  - `tests/test_supply_chain.py` (5 tests)
-  - `tests/test_ci_hygiene.py` (3 tests)
-  - `tests/test_pytest_config.py` (2 tests)
-  - `tests/test_starter_terraform_workflow.py` (4 tests)
-- **Higher-Scope E2E (`--scope integration`):**
-  - `tests/integration/test_ci_hygiene_e2e.py` (1 test)
-  - `tests/integration/test_infracost_workflow_e2e.py` (1 test)
-  - `tests/integration/test_terraform_workflow_env_e2e.py` (1 test)
+  - `tests/test_toolchain.py` (pinned `mise.toml` / Dev Container / task parity)
+  - `tests/test_supply_chain.py` (40-char SHA Action pinning, `persist-credentials: false`, SHA-256 tarball checks)
+  - `tests/test_ci_hygiene.py` (workflow timeouts, concurrency, pip/plugin caching, `VERIFY_STRICT_TOOLS`, fail-closed `template-test.yml`)
+  - `tests/test_pytest_config.py` (`pytest.ini` strict markers/config & `copier.yaml` exclusion)
+  - `tests/test_starter_terraform_workflow.py` (opt-in `terraform.yml.jinja` GitOps & FinOps contract)
+- **Higher-Scope E2E (`--scope integration` & `template-test.yml`):**
+  - `tests/integration/test_ci_hygiene_e2e.py` (end-to-end downstream workflow hygiene & `--scope hook` check)
+  - `tests/integration/test_infracost_workflow_e2e.py` (Copier-rendered Infracost PR gate & monthly cap)
+  - `tests/integration/test_terraform_workflow_env_e2e.py` (Copier-rendered `environment: prod` & `vars.TF_WORKING_DIR`)
 
 ## Related Decisions
 - `docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md`
