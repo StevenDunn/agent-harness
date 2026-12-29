@@ -22,6 +22,11 @@ def test_oidc_split_role_contract_propagates_across_agent_symlinks_and_starter_w
     assert "AWS_PLAN_ROLE_ARN" in skill and "vars.AWS_PLAN_ROLE_ARN" in starter_wf
     assert "AWS_APPLY_ROLE_ARN" in skill and "vars.AWS_APPLY_ROLE_ARN" in starter_wf
     assert "@ORG_ID" not in skill and "@REPO_ID" not in skill
+    assert "ReadOnlyAccess" in skill
+    assert "explicit `Deny`" in skill
+    assert "secretsmanager:GetSecretValue" in skill
+    assert "ssm:GetParameter*" in skill
+    assert "kms:Decrypt" in skill
 
     # Subprocess verification gate must succeed cleanly
     proc = subprocess.run(
