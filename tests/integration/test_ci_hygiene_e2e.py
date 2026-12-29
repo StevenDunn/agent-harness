@@ -39,6 +39,11 @@ def test_downstream_propagated_workflows_enforce_ci_hygiene_end_to_end() -> None
     assert mise_data["tools"]["tflint"] == pinned
     assert f'tflint = "{pinned}"' in (REPO_ROOT / "mise.toml.jinja").read_text(encoding="utf-8")
 
+    # Verify higher-scope-tests.yml caches ~/.cache/pip with SHA-pinned actions/cache
+    higher_text = (WORKFLOWS_DIR / "higher-scope-tests.yml").read_text(encoding="utf-8")
+    assert "actions/cache@" in higher_text
+    assert "~/.cache/pip" in higher_text
+
     # Verify scripts/verify.py --scope hook passes cleanly as a subprocess
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "verify.py"), "--scope", "hook"],
