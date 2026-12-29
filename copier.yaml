@@ -12,6 +12,7 @@ _exclude:
   - ".github/workflows/fleet-sync.yml"
   - "/scripts/fleet_sync.py"
   - "/docs/runbooks/fleet-copier-sync.md"
+  - "/docs/ARCHITECTURE.md"
   - "/specs/changes/"
   - "/specs/capabilities/"
   - "/tests/"
