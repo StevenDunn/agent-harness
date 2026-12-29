@@ -448,3 +448,26 @@ def test_readme_documents_harness_toml_and_skip_if_exists_parity() -> None:
         assert f"`{expected}`" in readme, f"README.md missing _skip_if_exists entry: {expected}"
 
 
+def test_readme_quick_start_precedes_structure_and_markdown_links_resolve() -> None:
+    import re
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "## Quick Start" in readme
+    assert "## Repository Structure" in readme
+    assert readme.index("## Quick Start") < readme.index("## Repository Structure")
+
+    link_re = re.compile(r"\[[^\]]+\]\(([^)#\s]+)")
+    broken: list[str] = []
+    for md in sorted(REPO_ROOT.rglob("*.md")):
+        if any(part in {".git", "archive"} for part in md.parts):
+            continue
+        for match in link_re.finditer(md.read_text(encoding="utf-8")):
+            target = match.group(1)
+            if target.startswith(("http://", "https://", "mailto:")):
+                continue
+            if not (md.parent / target).resolve().exists():
+                broken.append(f"{md.relative_to(REPO_ROOT).as_posix()} -> {target}")
+    assert broken == [], f"Broken relative Markdown link(s): {broken}"
+
+
+
