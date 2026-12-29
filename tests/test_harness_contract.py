@@ -272,7 +272,7 @@ def test_template_test_workflow_contract() -> None:
     assert "contents: read" in text
     assert "fetch-depth: 0" in text
     assert "copier==9." in text
-    assert "test_copier_template_e2e.py" in text
+    assert 'pytest -v -k "copier" tests/integration/' in text
 
     copier_text = (REPO_ROOT / "copier.yaml").read_text(encoding="utf-8")
     assert '".github/workflows/template-test.yml"' in copier_text

@@ -57,4 +57,6 @@ jobs:
           if [ -f "requirements.txt" ]; then python3 -m pip install --quiet -r requirements.txt; fi
 
       - name: Run decoupled higher-scope test suites
+        env:
+          VERIFY_STRICT_TOOLS: "true"
         run: python3 scripts/verify.py --scope integration
