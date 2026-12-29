@@ -182,3 +182,25 @@ def test_discover_repos_falls_back_to_search_for_non_app_token(monkeypatch) -> N
     assert "installation/repositories" in calls[0]
     assert any(arg.startswith("search/repositories?") for arg in calls[1])
 
+
+def test_build_scrubbed_verify_env_strips_tokens_and_git_config() -> None:
+    scrubbed = fleet_sync.build_scrubbed_verify_env(
+        {
+            "PATH": "/usr/bin",
+            "GH_TOKEN": "ghs_secret_app_token",
+            "GITHUB_TOKEN": "ghs_workflow_token",
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "credential.https://github.com.helper",
+            "GIT_CONFIG_VALUE_0": "!gh auth git-credential",
+            "FLEET_SYNC_APP_PRIVATE_KEY": "secret-key",
+            "FLEET_SYNC_TOPIC": "agent-harness",
+        }
+    )
+    assert scrubbed == {"PATH": "/usr/bin"}
+
+    # Ensure sync_repository passes --scope hook and scrubbed env without --trust
+    src = (REPO_ROOT / "scripts" / "fleet_sync.py").read_text(encoding="utf-8")
+    assert '"--scope", "hook"' in src
+    assert "env=build_scrubbed_verify_env()" in src
+    assert "--trust" not in src
+
