@@ -1,0 +1,42 @@
+# {{ project_name }}
+
+> Bootstrapped with `agent-harness` (spec-driven workflow, deterministic fail-closed verification gates, and pinned toolchains).
+
+## Quickstart
+
+```bash
+mise install          # Install pinned local tools from mise.toml
+mise run setup-hooks  # Enable local Git hooks (.githooks/pre-commit & pre-push)
+mise run verify       # Run default deterministic verification gates
+```
+
+Without `mise`, enable Git hooks with `git config core.hooksPath .githooks` and run `python3 scripts/verify.py`.
+
+## Engineering Workflow
+
+- **Contract:** Read [AGENTS.md](AGENTS.md) (symlinked to `CLAUDE.md` and `GEMINI.md`) before making changes.
+- **Vertical Slices & Gated PRs:** Deliver features in vertical slices following the 4-phase draft PR cadence (Preamble → Implementation + Unit Tests → Higher-Scope Tests → Contracts & Living Baseline).
+- **Decisions & Controls:** Record architectural choices in [docs/adr/INDEX.md](docs/adr/INDEX.md) and maintain security controls in [docs/SECURITY_CONTROLS.md](docs/SECURITY_CONTROLS.md).
+- **Verification Scopes:**
+  - `python3 scripts/verify.py --scope hook` — sub-second edit/pre-commit checks
+  - `python3 scripts/verify.py` — default file/function-scoped checks (`--scope unit`)
+  - `python3 scripts/verify.py --scope integration` — decoupled integration, E2E, and security suites
+  - `python3 scripts/verify.py --scope all` — full suite
+
+## Customizing Verification (`.harness.toml`)
+
+Keep `scripts/verify.py` unmodified so future `copier update` syncs apply cleanly. Add repository-specific skip directories, extra JSON/TOML config paths, or stack-specific gates (e.g., `go test`, `npm run lint`) in [`.harness.toml`](.harness.toml).
+{% if include_terraform %}
+## Terraform (`infra/`)
+
+- **Default AWS Region:** `{{ aws_region }}`
+- **Guardrails:** Review [skills/terraform-guardrails/SKILL.md](skills/terraform-guardrails/SKILL.md) before authoring Terraform modules or environments.
+- **GitOps Workflow:** Configure `AWS_PLAN_ROLE_ARN`, `AWS_APPLY_ROLE_ARN`, and `TF_WORKING_DIR` repository/environment variables for `.github/workflows/terraform.yml`.
+{% endif %}
+## Syncing Harness Updates
+
+```bash
+copier check-update
+copier update
+python3 scripts/verify.py
+```
