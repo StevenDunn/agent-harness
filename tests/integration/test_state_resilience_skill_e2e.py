@@ -9,7 +9,14 @@ import subprocess
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SKILL_MD = REPO_ROOT / "skills" / "terraform-guardrails" / "SKILL.md"
+
+pytestmark = [
+    pytest.mark.copier,
+    pytest.mark.skipif(
+        shutil.which("copier") is None,
+        reason="copier CLI not installed on PATH (enforced in .github/workflows/template-test.yml)",
+    ),
+]
 
 
 def _assert_state_resilience_contract(text: str) -> None:
@@ -22,10 +29,6 @@ def _assert_state_resilience_contract(text: str) -> None:
 
 
 def test_state_resilience_skill_e2e_copier_rendered(tmp_path: Path) -> None:
-    if shutil.which("copier") is None:
-        _assert_state_resilience_contract(SKILL_MD.read_text(encoding="utf-8"))
-        return
-
     dest = tmp_path / "downstream-tf"
     proc = subprocess.run(
         [
