@@ -400,3 +400,12 @@ def test_phase4_allows_example_contracts_under_runtime_prefixes_but_blocks_code(
     assert "app/main.py" in blocked_errors[0]
     assert "terraform.tfvars.example" not in blocked_errors[0]
 
+
+def test_pr_governance_workflow_executes_trusted_base_branch_script() -> None:
+    wf = (REPO_ROOT / ".github" / "workflows" / "pr-governance.yml").read_text(encoding="utf-8")
+    assert "persist-credentials: false" in wf
+    assert "BASE_REF: ${{ github.event.pull_request.base.ref }}" in wf
+    assert "contents/scripts/check_pr_governance.py?ref=${BASE_REF}" in wf
+    assert "python3 /tmp/check_pr_governance.py" in wf
+    assert "python3 scripts/check_pr_governance.py" not in wf
+
