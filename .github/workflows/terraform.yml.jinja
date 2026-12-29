@@ -2,8 +2,11 @@
 # Uses split AWS OIDC roles (ADR-0014):
 #   - vars.AWS_PLAN_ROLE_ARN  (read-only: PR plans & daily detect-only drift)
 #   - vars.AWS_APPLY_ROLE_ARN (write: serialized applies on main only)
-#   - vars.TF_STATE_BUCKET    (encrypted S3 remote state bucket)
-#   - vars.AWS_REGION         (defaults to {{ aws_region }})
+#   - vars.TF_STATE_BUCKET            (encrypted S3 remote state bucket)
+#   - vars.AWS_REGION                 (defaults to {{ aws_region }})
+#   - vars.ENABLE_INFRACOST           (set to "true" to enable PR cost diff + hard cap)
+#   - secrets.INFRACOST_API_KEY       (required when ENABLE_INFRACOST == "true")
+#   - vars.INFRACOST_MAX_MONTHLY_DIFF (hard monthly USD increase cap; defaults to 100)
 name: Terraform Plan, Apply & Drift Detection
 
 {% raw -%}
@@ -159,6 +162,101 @@ jobs:
                   ["gh", "pr", "comment", pr_num, "--body-file", "/tmp/pr-comment.md"],
                   check=True,
               )
+          PY
+
+  infracost:
+    name: Infracost PR Cost Estimate & Cap
+    if: github.event_name == 'pull_request' && vars.ENABLE_INFRACOST == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
+
+      - name: Checkout head branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+
+      - name: Set up Infracost
+        uses: infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17 # v5.0.2
+        env:
+          INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+
+      - name: Generate Infracost cost diff
+        run: |
+          if [ ! -d "head/${TF_WORKING_DIR}" ]; then
+            echo "::warning::Skipping Infracost: head/${TF_WORKING_DIR} does not exist."
+            exit 0
+          fi
+          if [ -d "base/${TF_WORKING_DIR}" ]; then
+            infracost breakdown \
+              --path="base/${TF_WORKING_DIR}" \
+              --format=json \
+              --out-file=/tmp/infracost-base.json
+            infracost diff \
+              --path="head/${TF_WORKING_DIR}" \
+              --compare-to=/tmp/infracost-base.json \
+              --format=json \
+              --out-file=/tmp/infracost.json
+          else
+            infracost breakdown \
+              --path="head/${TF_WORKING_DIR}" \
+              --format=json \
+              --out-file=/tmp/infracost.json
+          fi
+
+      - name: Post sticky Infracost PR comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ ! -f /tmp/infracost.json ]; then
+            echo "[skip] No Infracost report generated."
+            exit 0
+          fi
+          infracost comment github \
+            --path=/tmp/infracost.json \
+            --repo="$GITHUB_REPOSITORY" \
+            --github-token="$GITHUB_TOKEN" \
+            --pull-request="$PR_NUMBER" \
+            --behavior=update
+
+      - name: Enforce hard monthly cost-increase cap
+        env:
+          INFRACOST_MAX_MONTHLY_DIFF: ${{ vars.INFRACOST_MAX_MONTHLY_DIFF || '100' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+
+          report_path = Path("/tmp/infracost.json")
+          if not report_path.exists():
+              print("[skip] No Infracost report generated.")
+              sys.exit(0)
+
+          data = json.loads(report_path.read_text(encoding="utf-8"))
+          diff_raw = data.get("diffTotalMonthlyCost")
+          if diff_raw is None:
+              diff_raw = data.get("totalMonthlyCost", "0")
+          diff_cost = float(diff_raw or 0.0)
+          max_diff = float(os.environ.get("INFRACOST_MAX_MONTHLY_DIFF") or "100")
+
+          print(f"[infracost] Monthly cost delta: ${diff_cost:.2f}/mo (cap: ${max_diff:.2f}/mo)")
+          if diff_cost > max_diff:
+              msg = (
+                  f"Monthly cost increase (${diff_cost:.2f}/mo) exceeds "
+                  f"INFRACOST_MAX_MONTHLY_DIFF (${max_diff:.2f}/mo). "
+                  "Reduce recurring spend or raise vars.INFRACOST_MAX_MONTHLY_DIFF after review."
+              )
+              print(f"::error title=Infracost Monthly Cap Exceeded::{msg}")
+              sys.exit(1)
           PY
 
   apply:
