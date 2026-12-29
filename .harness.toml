@@ -1,0 +1,17 @@
+# .harness.toml — Optional additive-only downstream verification config (ADR-0016).
+# Protected under _skip_if_exists in copier.yaml so `copier update` / Fleet Copier Sync
+# never overwrites repository-specific settings or conflicts with scripts/verify.py.
+#
+# Security invariant: .harness.toml can only ADD checks, paths, or skip directories.
+# It cannot disable or weaken any built-in security, secret-scan, or FinOps gate.
+#
+# [verify]
+# extra_skip_dirs = ["node_modules", "dist", "build"]
+# extra_json_configs = ["config/settings.json"]
+# extra_toml_configs = ["pyproject.toml"]
+#
+# [[verify.extra_gates]]
+# name = "Go Unit Tests"
+# command = ["go", "test", "./..."]   # exec argv array (never shell=True)
+# scope = "unit"                      # "hook" | "unit" (default) | "integration"
+# required_tool = "go"                # optional: local [skip] if missing, fail-closed in CI

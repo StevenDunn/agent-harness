@@ -20,6 +20,7 @@ if _SCRIPTS_DIR not in sys.path:
 from _harness_constants import (  # noqa: E402
     ADR_INDEX_PATH,
     DECOUPLED_TEST_DIRS,
+    HARNESS_CONFIG_PATH,
     HOOK_SCOPE,
     REQUIRED_AWS_DEFAULT_TAGS,
     SKIP_DIRS,
@@ -44,7 +45,196 @@ JSON_CONFIG_FILES = [
 TOML_CONFIG_FILES = [
     Path("mise.toml"),
     Path("ruff.toml"),
+    HARNESS_CONFIG_PATH,
 ]
+
+EXTRA_GATE_SCOPES = frozenset({"hook", "unit", "integration"})
+ALLOWED_TOP_LEVEL_KEYS = frozenset({"verify"})
+ALLOWED_VERIFY_KEYS = frozenset(
+    {"extra_skip_dirs", "extra_json_configs", "extra_toml_configs", "extra_gates"}
+)
+ALLOWED_EXTRA_GATE_KEYS = frozenset({"name", "command", "scope", "required_tool"})
+
+
+@dataclass(frozen=True)
+class ExtraGate:
+    """Declarative additive verification gate loaded from ``.harness.toml``."""
+
+    name: str
+    command: tuple[str, ...]
+    scope: str = "unit"
+    required_tool: str | None = None
+
+
+@dataclass(frozen=True)
+class HarnessConfig:
+    """Additive-only repository configuration loaded from ``.harness.toml``."""
+
+    extra_skip_dirs: tuple[str, ...] = ()
+    extra_json_configs: tuple[Path, ...] = ()
+    extra_toml_configs: tuple[Path, ...] = ()
+    extra_gates: tuple[ExtraGate, ...] = ()
+
+
+def _parse_non_empty_str_list(
+    raw: object,
+    field_name: str,
+    config_path: Path,
+    errors: list[str],
+) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not all(isinstance(item, str) and item.strip() for item in raw):
+        errors.append(f"{config_path}: '{field_name}' must be a list of non-empty strings")
+        return ()
+    return tuple(item.strip() for item in raw)
+
+
+def load_harness_config(config_path: Path = HARNESS_CONFIG_PATH) -> tuple[HarnessConfig, list[str]]:
+    """Load and fail-closed validate optional additive-only ``.harness.toml`` config."""
+    if not config_path.exists():
+        return HarnessConfig(), []
+
+    try:
+        data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        return HarnessConfig(), [f"{config_path}: invalid TOML ({exc})"]
+
+    errors: list[str] = []
+    unknown_top = sorted(set(data.keys()) - ALLOWED_TOP_LEVEL_KEYS)
+    if unknown_top:
+        errors.append(
+            f"{config_path}: unknown top-level section(s): {', '.join(unknown_top)} "
+            "(only [verify] is supported)"
+        )
+
+    verify_section = data.get("verify", {})
+    if not isinstance(verify_section, dict):
+        errors.append(f"{config_path}: '[verify]' must be a TOML table")
+        return HarnessConfig(), errors
+
+    unknown_verify = sorted(set(verify_section.keys()) - ALLOWED_VERIFY_KEYS)
+    if unknown_verify:
+        errors.append(
+            f"{config_path}: unknown key(s) in [verify]: {', '.join(unknown_verify)}"
+        )
+
+    extra_skip_dirs: tuple[str, ...] = ()
+    if "extra_skip_dirs" in verify_section:
+        extra_skip_dirs = _parse_non_empty_str_list(
+            verify_section["extra_skip_dirs"], "verify.extra_skip_dirs", config_path, errors
+        )
+
+    extra_json_configs: tuple[Path, ...] = ()
+    if "extra_json_configs" in verify_section:
+        extra_json_configs = tuple(
+            Path(p)
+            for p in _parse_non_empty_str_list(
+                verify_section["extra_json_configs"],
+                "verify.extra_json_configs",
+                config_path,
+                errors,
+            )
+        )
+
+    extra_toml_configs: tuple[Path, ...] = ()
+    if "extra_toml_configs" in verify_section:
+        extra_toml_configs = tuple(
+            Path(p)
+            for p in _parse_non_empty_str_list(
+                verify_section["extra_toml_configs"],
+                "verify.extra_toml_configs",
+                config_path,
+                errors,
+            )
+        )
+
+    extra_gates: list[ExtraGate] = []
+    if "extra_gates" in verify_section:
+        raw_gates = verify_section["extra_gates"]
+        if not isinstance(raw_gates, list):
+            errors.append(f"{config_path}: 'verify.extra_gates' must be an array of tables")
+        else:
+            for idx, entry in enumerate(raw_gates, start=1):
+                prefix = f"{config_path}: verify.extra_gates[{idx}]"
+                if not isinstance(entry, dict):
+                    errors.append(f"{prefix} must be a TOML table")
+                    continue
+                unknown_gate_keys = sorted(set(entry.keys()) - ALLOWED_EXTRA_GATE_KEYS)
+                if unknown_gate_keys:
+                    errors.append(
+                        f"{prefix}: unknown key(s): {', '.join(unknown_gate_keys)}"
+                    )
+                name = entry.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    errors.append(f"{prefix}: 'name' must be a non-empty string")
+                cmd = entry.get("command")
+                if (
+                    not isinstance(cmd, list)
+                    or not cmd
+                    or not all(isinstance(arg, str) and arg.strip() for arg in cmd)
+                ):
+                    errors.append(
+                        f"{prefix}: 'command' must be a non-empty list of non-empty strings (argv array)"
+                    )
+                scope = entry.get("scope", "unit")
+                if not isinstance(scope, str) or scope not in EXTRA_GATE_SCOPES:
+                    errors.append(
+                        f"{prefix}: 'scope' must be one of {sorted(EXTRA_GATE_SCOPES)}"
+                    )
+                required_tool = entry.get("required_tool")
+                if required_tool is not None and (
+                    not isinstance(required_tool, str) or not required_tool.strip()
+                ):
+                    errors.append(f"{prefix}: 'required_tool' must be a non-empty string")
+
+                if not errors:
+                    extra_gates.append(
+                        ExtraGate(
+                            name=name.strip(),
+                            command=tuple(cmd),
+                            scope=scope,
+                            required_tool=required_tool.strip() if required_tool else None,
+                        )
+                    )
+
+    if errors:
+        return HarnessConfig(), errors
+
+    return (
+        HarnessConfig(
+            extra_skip_dirs=extra_skip_dirs,
+            extra_json_configs=extra_json_configs,
+            extra_toml_configs=extra_toml_configs,
+            extra_gates=tuple(extra_gates),
+        ),
+        [],
+    )
+
+
+def append_extra_gates(
+    gates: list[tuple[str, list[str]]],
+    config: HarnessConfig,
+    scope: str,
+    strict_tools: bool,
+) -> None:
+    """Append matching additive ``[[verify.extra_gates]]`` entries for the active scope."""
+    allowed_scopes = {
+        "hook": {"hook"},
+        "unit": {"hook", "unit"},
+        "integration": {"integration"},
+        "all": {"hook", "unit", "integration"},
+    }[scope]
+
+    for gate in config.extra_gates:
+        if gate.scope not in allowed_scopes:
+            continue
+        if gate.required_tool and not (shutil.which(gate.required_tool) or strict_tools):
+            print(
+                f"[skip] {gate.name}: {gate.required_tool} binary not found on PATH "
+                "(enforced in CI)"
+            )
+            continue
+        gates.append((gate.name, list(gate.command)))
+
 
 ROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+(?:root|0)(?::\S*)?(?:\s+#.*)?$")
 NONROOT_USER_RE = re.compile(r"(?im)^\s*USER\s+\S+")
@@ -106,10 +296,11 @@ def discover_unit_tests(tests_dir: Path) -> list[Path]:
     return unit_files
 
 
-def scan_secrets() -> list[str]:
+def scan_secrets(extra_skip_dirs: tuple[str, ...] = ()) -> list[str]:
     errors: list[str] = []
+    skip_dirs = SKIP_DIRS | frozenset(extra_skip_dirs)
     for path in Path(".").rglob("*"):
-        if any(part in SKIP_DIRS for part in path.parts) or not path.is_file():
+        if any(part in skip_dirs for part in path.parts) or not path.is_file():
             continue
         try:
             text = path.read_text(encoding="utf-8")
@@ -122,9 +313,9 @@ def scan_secrets() -> list[str]:
     return errors
 
 
-def validate_json_configs() -> list[str]:
+def validate_json_configs(extra_paths: tuple[Path, ...] = ()) -> list[str]:
     errors: list[str] = []
-    for path in JSON_CONFIG_FILES:
+    for path in (*JSON_CONFIG_FILES, *extra_paths):
         if not path.exists():
             continue
         try:
@@ -134,9 +325,9 @@ def validate_json_configs() -> list[str]:
     return errors
 
 
-def validate_toml_configs() -> list[str]:
+def validate_toml_configs(extra_paths: tuple[Path, ...] = ()) -> list[str]:
     errors: list[str] = []
-    for path in TOML_CONFIG_FILES:
+    for path in (*TOML_CONFIG_FILES, *extra_paths):
         if not path.exists():
             continue
         try:
@@ -233,6 +424,22 @@ HOOK_STATIC_CHECKS: list[StaticCheck] = [
     StaticCheck("TOML config validation failed", validate_toml_configs),
     StaticCheck("Dockerfile hardening validation failed", validate_dockerfile),
 ]
+
+
+def build_hook_static_checks(config: HarnessConfig) -> list[StaticCheck]:
+    """Build the hook-tier static checks incorporating additive ``.harness.toml`` settings."""
+    return [
+        StaticCheck("Secret scan failed", lambda: scan_secrets(config.extra_skip_dirs)),
+        StaticCheck(
+            "JSON config validation failed",
+            lambda: validate_json_configs(config.extra_json_configs),
+        ),
+        StaticCheck(
+            "TOML config validation failed",
+            lambda: validate_toml_configs(config.extra_toml_configs),
+        ),
+        StaticCheck("Dockerfile hardening validation failed", validate_dockerfile),
+    ]
 
 
 def run_static_checks(checks: list[StaticCheck]) -> int:
@@ -449,29 +656,39 @@ def main(argv: list[str] | None = None) -> int:
     tests_dir = Path("tests")
     strict_tools = is_strict_tools()
 
+    harness_config, config_errors = load_harness_config()
+    if config_errors:
+        run_static_checks(
+            [StaticCheck("Harness config validation failed", lambda: config_errors)]
+        )
+        return 1
+
     if args.scope == "integration":
         higher_dirs = discover_higher_scope_dirs(tests_dir)
-        if not higher_dirs:
-            print(
-                "[skip] Higher-Scope Pytest Suite: no tests found under "
-                "tests/integration, tests/e2e, or tests/security"
-            )
-            print("[PASS] All deterministic gates succeeded.")
-            return 0
-        rc = run_gates(
-            [
+        integration_gates: list[tuple[str, list[str]]] = []
+        if higher_dirs:
+            integration_gates.append(
                 (
                     "Higher-Scope Pytest Suite",
                     ["pytest", "-q", *[d.as_posix() for d in higher_dirs]],
                 )
-            ]
-        )
+            )
+        else:
+            print(
+                "[skip] Higher-Scope Pytest Suite: no tests found under "
+                "tests/integration, tests/e2e, or tests/security"
+            )
+        append_extra_gates(integration_gates, harness_config, "integration", strict_tools)
+        if not integration_gates:
+            print("[PASS] All deterministic gates succeeded.")
+            return 0
+        rc = run_gates(integration_gates)
         if rc != 0:
             return rc
         print("[PASS] All deterministic gates succeeded.")
         return 0
 
-    if run_static_checks(HOOK_STATIC_CHECKS) != 0:
+    if run_static_checks(build_hook_static_checks(harness_config)) != 0:
         return 1
 
     gates: list[tuple[str, list[str]]] = [
@@ -491,6 +708,7 @@ def main(argv: list[str] | None = None) -> int:
                 gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
             else:
                 print("[skip] Terraform Format: terraform binary not found on PATH")
+        append_extra_gates(gates, harness_config, HOOK_SCOPE, strict_tools)
         print(
             "[skip] Heavyweight gates (Gitleaks, Pytest, Semgrep, Trivy, Terraform Init/Validate, "
             "TFLint, Checkov): deferred in --scope hook (run python3 scripts/verify.py before commit/push)"
@@ -631,6 +849,8 @@ def main(argv: list[str] | None = None) -> int:
             print("[skip] Checkov Policy: checkov binary not found on PATH (enforced in CI)")
     elif infra_dir.exists():
         print("[skip] Terraform & Checkov: no .tf files found in infra/")
+
+    append_extra_gates(gates, harness_config, args.scope, strict_tools)
 
     rc = run_gates(gates)
     if rc != 0:
