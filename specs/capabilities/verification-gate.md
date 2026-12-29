@@ -32,6 +32,7 @@
   - `tests/test_dockerfile_pinning.py` (2 tests)
   - `tests/test_pem_secret_scan.py` (2 tests)
 - **Higher-Scope E2E (`--scope integration`):**
+  - `tests/_e2e_helpers.py` + `tests/integration/conftest.py` (canonical repo seeding, `VERIFY_STRICT_TOOLS` isolation, and `run_verify` fixtures shared across E2E suites)
   - `tests/integration/test_verify_e2e.py` (43 black-box subprocess tests)
   - `tests/integration/test_verify_doctor_e2e.py` (1 black-box subprocess test)
   - `tests/integration/test_harness_config_e2e.py` (4 black-box subprocess tests)
