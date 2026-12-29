@@ -426,6 +426,21 @@ def evaluate_pr_governance(
     return errors, info
 
 
+def discover_changed_files_from_git(base_ref: str, repo_root: Path = Path(".")) -> list[str]:
+    """Return repo-relative changed file paths between ``base_ref`` and ``HEAD``."""
+    proc = subprocess.run(
+        ["git", "diff", "--name-only", f"{base_ref}...HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip() or f"exit code {proc.returncode}"
+        raise RuntimeError(f"git diff --name-only {base_ref}...HEAD failed: {detail}")
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Enforce AGENTS.md Rules 6, 7, and 8 on pull request metadata and changed files."
@@ -445,6 +460,21 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help="Changed repo-relative file path (may be repeated).",
+    )
+    parser.add_argument(
+        "--git-diff-base",
+        default=None,
+        help="Auto-discover changed files from `git diff --name-only <ref>...HEAD` (e.g., origin/main).",
+    )
+    parser.add_argument(
+        "--phase",
+        type=int,
+        choices=(1, 2, 3, 4),
+        default=None,
+        help=(
+            "Local pre-flight mode: validate changed-file phase boundaries and Rule 6 portability "
+            "for the specified slice phase without requiring a full PR description."
+        ),
     )
     parser.add_argument(
         "--repo-root",
@@ -495,11 +525,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.body_file is not None:
-        body = args.body_file.read_text(encoding="utf-8")
-    else:
-        body = os.environ.get("PR_BODY", "")
-
     changed_files = list(args.changed_file)
     if args.files_file is not None:
         changed_files.extend(
@@ -507,11 +532,33 @@ def main(argv: list[str] | None = None) -> int:
             for line in args.files_file.read_text(encoding="utf-8").splitlines()
             if line.strip()
         )
+    if args.git_diff_base is not None:
+        try:
+            changed_files.extend(discover_changed_files_from_git(args.git_diff_base, args.repo_root))
+        except RuntimeError as exc:
+            print(f"[FAIL] {exc}", file=sys.stderr)
+            return 1
 
     raw_denylist = (
         args.denylist if args.denylist is not None else os.environ.get("PORTABILITY_DENYLIST", "")
     )
     denylist = parse_denylist(raw_denylist)
+
+    if args.phase is not None:
+        print(f"[INFO] Local pre-flight for Phase {args.phase} ({len(changed_files)} changed file(s))")
+        errors = validate_phase_paths(args.phase, changed_files)
+        errors.extend(scan_portability_denylist(changed_files, args.repo_root, denylist))
+        if errors:
+            for err in errors:
+                print(f"[FAIL] {err}", file=sys.stderr)
+            return 1
+        print("[PASS] Local PR governance pre-flight succeeded.")
+        return 0
+
+    if args.body_file is not None:
+        body = args.body_file.read_text(encoding="utf-8")
+    else:
+        body = os.environ.get("PR_BODY", "")
 
     pr_author = args.pr_author if args.pr_author is not None else os.environ.get("PR_AUTHOR", "")
     raw_labels = (
