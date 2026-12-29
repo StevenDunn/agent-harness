@@ -57,6 +57,22 @@ def test_starter_terraform_workflow_infracost_opt_in_and_hard_cap() -> None:
     assert "aws-actions/configure-aws-credentials" not in infracost_section
 
 
+def test_starter_terraform_workflow_prod_environment_and_configurable_working_dir() -> None:
+    text = TEMPLATE.read_text(encoding="utf-8")
+
+    # Workflow-level env must not hardcode TF_WORKING_DIR or reference vars.*
+    workflow_env = text.split("env:", 1)[1].split("jobs:", 1)[0]
+    assert "TF_WORKING_DIR" not in workflow_env
+    assert "vars." not in workflow_env
+
+    # All 4 jobs declare configurable job-level TF_WORKING_DIR
+    assert text.count("TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}") == 4
+
+    # Apply job targets protected GitHub Environment 'prod' (ADR-0014)
+    apply_section = text.split("  apply:", 1)[1].split("  drift:", 1)[0]
+    assert "environment: prod" in apply_section
+
+
 def test_copier_yaml_gates_and_protects_starter_terraform_workflow() -> None:
     copier = COPIER.read_text(encoding="utf-8")
     assert "{% if not include_terraform %}/.github/workflows/terraform.yml*{% endif %}" in copier
