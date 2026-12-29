@@ -198,9 +198,10 @@ def test_build_scrubbed_verify_env_strips_tokens_and_git_config() -> None:
     )
     assert scrubbed == {"PATH": "/usr/bin"}
 
-    # Ensure sync_repository passes --scope hook and scrubbed env without --trust
+    # Ensure sync_repository passes --scope hook, --no-verify, and scrubbed env without --trust
     src = (REPO_ROOT / "scripts" / "fleet_sync.py").read_text(encoding="utf-8")
     assert '"--scope", "hook"' in src
-    assert "env=build_scrubbed_verify_env()" in src
+    assert '"commit", "--no-verify"' in src
+    assert src.count("env=build_scrubbed_verify_env()") >= 2
     assert "--trust" not in src
 
