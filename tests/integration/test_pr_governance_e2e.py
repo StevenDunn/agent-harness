@@ -332,3 +332,54 @@ def test_pr_governance_e2e_phase4_allows_tfvars_example_and_blocks_runtime_tf(
     assert "infra/envs/prod/main.tf" in proc_fail.stderr
     assert "terraform.tfvars.example" not in proc_fail.stderr
 
+
+def test_pr_governance_e2e_trusted_copy_ignores_tampered_head_validator(
+    tmp_path: Path,
+) -> None:
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "pr-governance.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "persist-credentials: false" in wf_text
+    assert "contents/scripts/check_pr_governance.py?ref=${BASE_REF}" in wf_text
+    assert "python3 /tmp/check_pr_governance.py" in wf_text
+    assert "python3 scripts/check_pr_governance.py" not in wf_text
+
+    # Simulate an untrusted PR checkout that tampers with scripts/check_pr_governance.py to always pass
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "check_pr_governance.py").write_text(
+        "import sys\nsys.exit(0)\n", encoding="utf-8"
+    )
+
+    # Copy the trusted base-branch validator outside the repo checkout (mirroring /tmp/check_pr_governance.py)
+    trusted_script = tmp_path / "trusted_check_pr_governance.py"
+    trusted_script.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+
+    body_file = tmp_path / "pr_body.md"
+    body_file.write_text(
+        "## Why / Motivation\n"
+        "This PR attempts to sneak a tampered governance validator inside a Phase 1 spec PR.\n\n"
+        "## Slice Phase\n"
+        "- [x] **Phase 1 — Preamble:** spec\n",
+        encoding="utf-8",
+    )
+    files_file = tmp_path / "changed_files.txt"
+    files_file.write_text("scripts/check_pr_governance.py\n", encoding="utf-8")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(trusted_script),
+            "--body-file",
+            str(body_file),
+            "--files-file",
+            str(files_file),
+            "--repo-root",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 1
+    assert "scripts/check_pr_governance.py" in proc.stderr
+
+
