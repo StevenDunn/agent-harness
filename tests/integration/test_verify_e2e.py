@@ -414,6 +414,7 @@ def test_githooks_pre_commit_blocks_secret_and_allows_clean_commit(tmp_path: Pat
     _seed_minimal_repo(tmp_path)
     (tmp_path / "scripts").mkdir()
     shutil.copy2(VERIFY_SCRIPT, tmp_path / "scripts" / "verify.py")
+    shutil.copy2(REPO_ROOT / "scripts" / "_harness_constants.py", tmp_path / "scripts" / "_harness_constants.py")
     shutil.copy2(REPO_ROOT / "ruff.toml", tmp_path / "ruff.toml")
     (tmp_path / ".githooks").mkdir()
     for hook_name in ("pre-commit", "pre-push"):
@@ -650,6 +651,24 @@ def test_verify_e2e_aggregates_multiple_static_check_failures(tmp_path: Path) ->
     assert "[FAIL] Dockerfile hardening validation failed:" in proc.stderr
     assert "::error title=Verification Gate Failed::JSON config validation failed" in proc.stdout
     assert "::error title=Verification Gate Failed::Dockerfile hardening validation failed" in proc.stdout
+
+
+def test_verify_e2e_resolves_shared_constants_from_arbitrary_cwd(tmp_path: Path) -> None:
+    _seed_minimal_repo(tmp_path)
+    external_cwd = tmp_path / "external_workdir"
+    external_cwd.mkdir()
+    (external_cwd / "docs" / "adr").mkdir(parents=True)
+    (external_cwd / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, str(VERIFY_SCRIPT), "--scope", "hook"],
+        cwd=external_cwd,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+    assert "[PASS] All deterministic gates succeeded." in proc.stdout
+
 
 
 
