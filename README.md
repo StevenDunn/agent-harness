@@ -75,6 +75,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 ├── mise.toml                        # Pinned local & Dev Container toolchain versions + tasks
 ├── mise.toml.jinja                  # Renders conditional Terraform/TFLint pins for new repos
 ├── ruff.toml                        # Starter Python 3.12 Ruff lint configuration
+├── .harness.toml                    # Optional additive-only verify.py config (_skip_if_exists)
 ├── copier.yaml                      # Copier template config (excluded from generated repos)
 ├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
 ├── infra/                           # Terraform environments & modules

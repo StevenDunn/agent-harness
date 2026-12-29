@@ -12,5 +12,5 @@
 
 ## Related Decisions & Maps
 - `docs/ARCHITECTURE.md` (system architecture, trust boundaries, and template-vs-downstream ownership map)
-- `docs/adr/INDEX.md` (`ADR-0001` through `ADR-0015`)
+- `docs/adr/INDEX.md` (`ADR-0001` through `ADR-0016`)
 - `docs/SECURITY_CONTROLS.md` (`AH-SEC-01` through `AH-SEC-17`)
