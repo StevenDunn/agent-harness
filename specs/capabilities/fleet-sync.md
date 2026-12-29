@@ -2,7 +2,7 @@
 
 ## 1. Copier Template & Sync Contract (`copier.yaml`)
 - `_min_copier_version: "9.0.0"`, `_preserve_symlinks: true`.
-- Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`, conditional `mise.toml` via `mise.toml.jinja`, conditional `.devcontainer/devcontainer.json` via `.devcontainer/devcontainer.json.jinja`, and opt-in `.github/workflows/terraform.yml` via `.github/workflows/terraform.yml.jinja` (rendered when `include_terraform` is `true`, omitted when `false`).
+- Renders `.copier-answers.yml` via `{{_copier_conf.answers_file}}.jinja`, starter downstream `README.md` via `README.md.jinja`, clean `docs/adr/INDEX.md` via `docs/adr/INDEX.md.jinja`, starter `docs/SECURITY_CONTROLS.md` via `docs/SECURITY_CONTROLS.md.jinja`, conditional `mise.toml` via `mise.toml.jinja`, conditional `.devcontainer/devcontainer.json` via `.devcontainer/devcontainer.json.jinja`, and opt-in `.github/workflows/terraform.yml` via `.github/workflows/terraform.yml.jinja` (rendered when `include_terraform` is `true`, omitted when `false`).
 - Excludes template-internal artifacts (`copier.yaml`, `.github/workflows/template-test.yml`, `.github/workflows/fleet-sync.yml`, `/scripts/fleet_sync.py`, `/docs/runbooks/fleet-copier-sync.md`, `/specs/changes/`, `/specs/capabilities/`, `/tests/`, `/docs/adr/ADR-*.md` except `ADR-0001-harness.md`, and `/skills/terraform-guardrails/` + `/.github/workflows/terraform.yml*` when `include_terraform` is `false`).
 - Protects downstream project-owned files via `_skip_if_exists`: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/workflows/terraform.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`, `.harness.toml`.
 - Smoke-tested on every PR and push to `main` via `.github/workflows/template-test.yml` (template-only, excluded from downstream repos).
@@ -15,6 +15,7 @@
 ## 3. Verification Inventory
 - **Unit (`--scope unit`):**
   - `tests/test_fleet_sync.py` (8 tests)
+  - `tests/test_readme_jinja.py` (2 tests)
 - **Higher-Scope E2E (`--scope integration` & `template-test.yml`):**
   - `tests/integration/test_fleet_sync_e2e.py` (6 black-box subprocess tests)
   - `tests/integration/test_copier_template_e2e.py` (3 live Copier v9 E2E smoke tests)
