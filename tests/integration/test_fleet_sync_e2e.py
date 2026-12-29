@@ -562,4 +562,90 @@ def test_fleet_sync_e2e_commit_bypasses_pre_commit_hooks(tmp_path: Path) -> None
     assert not hook_marker.exists(), "git commit must pass --no-verify so pre-commit hooks never run"
 
 
+def test_fleet_sync_e2e_surfaces_conflict_markers_and_failed_verify_in_pr_body(
+    tmp_path: Path,
+) -> None:
+    """Live sync with inline Copier conflict markers and failing verify.py surfaces both in draft PR body."""
+    isolated_home = tmp_path / "home"
+    isolated_home.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    pr_body_log = tmp_path / "pr_body.txt"
+
+    remote_repo = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", str(remote_repo)], check=True, capture_output=True)
+
+    seed_repo = tmp_path / "seed"
+    seed_repo.mkdir()
+    subprocess.run(["git", "init"], cwd=seed_repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Seed"], cwd=seed_repo, check=True)
+    subprocess.run(["git", "config", "user.email", "seed@example.invalid"], cwd=seed_repo, check=True)
+    (seed_repo / ".copier-answers.yml").write_text("_commit: v0.3.0\n", encoding="utf-8")
+    (seed_repo / "scripts").mkdir()
+    (seed_repo / "scripts" / "verify.py").write_text("import sys; sys.exit(1)\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=seed_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=seed_repo, check=True, capture_output=True)
+    subprocess.run(["git", "remote", "add", "origin", str(remote_repo)], cwd=seed_repo, check=True)
+    subprocess.run(["git", "push", "-u", "origin", "HEAD"], cwd=seed_repo, check=True, capture_output=True)
+
+    answers_b64 = base64.b64encode(b"_commit: v0.3.0\n").decode("ascii")
+    gh_stub = bin_dir / "gh"
+    gh_stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import pathlib, subprocess, sys\n"
+        "args = sys.argv[1:]\n"
+        f"if args[:1] == ['api']:\n    print({answers_b64!r})\n    sys.exit(0)\n"
+        "if args[:2] == ['pr', 'list']:\n    print('[]')\n    sys.exit(0)\n"
+        "if args[:2] == ['repo', 'clone']:\n"
+        f"    sys.exit(subprocess.run(['git', 'clone', {str(remote_repo)!r}, args[3]]).returncode)\n"
+        "if args[:2] == ['pr', 'create']:\n"
+        "    body = args[args.index('--body') + 1]\n"
+        f"    pathlib.Path({str(pr_body_log)!r}).write_text(body, encoding='utf-8')\n"
+        "    print('https://github.com/example-org/service-conflict/pull/22')\n"
+        "    sys.exit(0)\n"
+        "sys.exit(2)\n",
+        encoding="utf-8",
+    )
+    gh_stub.chmod(gh_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    copier_stub = bin_dir / "copier"
+    copier_stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import pathlib, sys\n"
+        "dst = pathlib.Path(sys.argv[-1])\n"
+        "(dst / '.copier-answers.yml').write_text('_commit: v0.4.0\\n', encoding='utf-8')\n"
+        "(dst / 'README.md').write_text('<<<<<<< HEAD\\nold\\n=======\\nnew\\n>>>>>>> v0.4.0\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    copier_stub.chmod(copier_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    env["HOME"] = str(isolated_home)
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--mode",
+            "sync",
+            "--repos",
+            "example-org/service-conflict",
+            "--target-version",
+            "v0.4.0",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert "opened draft PR on `chore/copier-update-v0.4.0`" in proc.stdout
+
+    captured_body = pr_body_log.read_text(encoding="utf-8")
+    assert "NEEDS ATTENTION" in captured_body
+    assert "<<<<<<<" in captured_body
+    assert "Action required" in captured_body
+
+
+
 
