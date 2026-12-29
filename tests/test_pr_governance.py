@@ -449,3 +449,54 @@ def test_phase4_accepts_architecture_doc() -> None:
     assert errors == []
 
 
+def test_local_preflight_phase_mode_validates_paths_and_portability(tmp_path: Path, capsys) -> None:
+    app_file = tmp_path / "app" / "main.py"
+    app_file.parent.mkdir(parents=True)
+    app_file.write_text("VALUE = 'clean'\n", encoding="utf-8")
+
+    rc_ok = check_pr_governance.main(
+        ["--phase", "2", "--repo-root", str(tmp_path), "--changed-file", "app/main.py"]
+    )
+    assert rc_ok == 0
+    assert "[PASS] Local PR governance pre-flight succeeded." in capsys.readouterr().out
+
+    # Phase 2 must reject tests/integration/ files in pre-flight mode
+    rc_bad_phase = check_pr_governance.main(
+        [
+            "--phase",
+            "2",
+            "--repo-root",
+            str(tmp_path),
+            "--changed-file",
+            "tests/integration/test_demo_e2e.py",
+        ]
+    )
+    assert rc_bad_phase == 1
+    assert "tests/integration/test_demo_e2e.py" in capsys.readouterr().err
+
+    # Rule 6 portability denylist is still enforced in local pre-flight mode
+    app_file.write_text("OWNER = 'forbidden-corp-handle'\n", encoding="utf-8")
+    rc_bad_portability = check_pr_governance.main(
+        [
+            "--phase",
+            "2",
+            "--repo-root",
+            str(tmp_path),
+            "--changed-file",
+            "app/main.py",
+            "--denylist",
+            "forbidden-corp-handle",
+        ]
+    )
+    assert rc_bad_portability == 1
+    assert "Portability violation (Rule 6)" in capsys.readouterr().err
+
+
+def test_discover_changed_files_from_git_fails_closed_on_invalid_ref(tmp_path: Path) -> None:
+    rc = check_pr_governance.main(
+        ["--phase", "2", "--repo-root", str(tmp_path), "--git-diff-base", "nonexistent-ref"]
+    )
+    assert rc == 1
+
+
+
