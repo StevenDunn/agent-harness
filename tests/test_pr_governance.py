@@ -437,3 +437,15 @@ def test_pr_governance_workflow_executes_trusted_base_branch_script() -> None:
     assert "python3 /tmp/check_pr_governance.py" in wf
     assert "python3 scripts/check_pr_governance.py" not in wf
 
+
+def test_phase4_accepts_architecture_doc() -> None:
+    assert check_pr_governance.is_phase4_baseline_file("docs/ARCHITECTURE.md")
+    assert (REPO_ROOT / "docs" / "ARCHITECTURE.md").is_file()
+    assert "docs/ARCHITECTURE.md" in (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "docs/ARCHITECTURE.md" in (
+        REPO_ROOT / ".github" / "pull_request_template.md"
+    ).read_text(encoding="utf-8")
+    errors = check_pr_governance.validate_phase_paths(4, ["docs/ARCHITECTURE.md"])
+    assert errors == []
+
+

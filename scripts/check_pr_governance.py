@@ -43,6 +43,7 @@ PHASE4_BASELINE_EXACT = {
     "CLAUDE.md",
     "docs/SECURITY_CONTROLS.md",
     "docs/SECURITY_CONTROLS.md.jinja",
+    "docs/ARCHITECTURE.md",
 }
 PHASE4_BASELINE_PREFIXES = ("specs/capabilities/", "docs/runbooks/", "schemas/")
 DEFAULT_ALLOWED_DEPENDENCY_BOTS = ("dependabot[bot]",)

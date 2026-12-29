@@ -196,6 +196,7 @@ def test_copier_configuration_exclusions_and_templates() -> None:
         '"/specs/changes/"',
         '"/specs/capabilities/"',
         '"/tests/"',
+        '"/docs/ARCHITECTURE.md"',
         '"/docs/adr/ADR-*.md"',
         '"!/docs/adr/ADR-0001-harness.md"',
         '".gitignore"',
