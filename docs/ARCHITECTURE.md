@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
   AH["agent-harness (Template Repo)"] -->|"Copier v9 copy / update"| DR["Downstream Repository"]
-  AH -.->|"Excluded (Template-Only)"| TO["copier.yaml, fleet_sync.py,<br/>template-test.yml, fleet-sync.yml,<br/>specs/changes/, specs/capabilities/,<br/>tests/, docs/ARCHITECTURE.md"]
+  AH -.->|"Excluded (Template-Only)"| TO["copier.yaml, pytest.ini, fleet_sync.py,<br/>template-test.yml, fleet-sync.yml,<br/>specs/changes/, specs/capabilities/,<br/>tests/, docs/ARCHITECTURE.md"]
   DR --> CM["Copier-Managed (Upgraded on Sync)<br/>AGENTS.md, scripts/verify.py,<br/>scripts/check_command.py, .githooks/,<br/>scripts/check_pr_governance.py,<br/>verify.yml, pr-governance.yml, skills/"]
   DR --> SO["Downstream-Owned (_skip_if_exists)<br/>README.md, .gitignore, .harness.toml,<br/>mise.toml, ruff.toml, .devcontainer/,<br/>CODEOWNERS, dependabot.yml,<br/>higher-scope-tests.yml, terraform.yml"]
 ```
@@ -16,7 +16,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Copier-Managed** | Centrally upgraded via Fleet Sync draft PRs | `AGENTS.md` (symlinked to `CLAUDE.md`/`GEMINI.md`), `scripts/verify.py`, `scripts/_harness_constants.py`, `scripts/check_command.py`, `scripts/check_pr_governance.py`, `scripts/scaffold.py`, `.githooks/`, `.gemini/`, `.claude/`, `.github/workflows/verify.yml`, `.github/workflows/pr-governance.yml`, `skills/` |
 | **Downstream-Owned (`_skip_if_exists`)** | Seeded once on `copier copy`; never overwritten on update | `README.md`, `.gitignore`, `.harness.toml`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`, `.github/workflows/higher-scope-tests.yml`, `.github/workflows/terraform.yml`, `mise.toml`, `ruff.toml`, `.devcontainer/devcontainer.json` |
-| **Template-Only (`_exclude`)** | Never copied into downstream repositories | `copier.yaml`, `scripts/fleet_sync.py`, `.github/workflows/fleet-sync.yml`, `.github/workflows/template-test.yml`, `docs/runbooks/fleet-copier-sync.md`, `docs/ARCHITECTURE.md`, `specs/changes/`, `specs/capabilities/`, `tests/`, template-internal `docs/adr/ADR-*.md` |
+| **Template-Only (`_exclude`)** | Never copied into downstream repositories | `copier.yaml`, `pytest.ini`, `scripts/fleet_sync.py`, `.github/workflows/fleet-sync.yml`, `.github/workflows/template-test.yml`, `docs/runbooks/fleet-copier-sync.md`, `docs/ARCHITECTURE.md`, `specs/changes/`, `specs/capabilities/`, `tests/`, template-internal `docs/adr/ADR-*.md` |
 
 ## 2. Four-Tier Fail-Closed Verification Pipeline
 
