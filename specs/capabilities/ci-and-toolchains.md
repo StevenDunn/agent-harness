@@ -1,7 +1,7 @@
 # Capability Baseline: CI Supply Chain, Workflow Hygiene & Pinned Toolchains
 
 ## 1. Reproducible Pinned Toolchains (`mise.toml`, `ruff.toml`, & `.devcontainer/devcontainer.json`)
-- `mise.toml` (and Copier sibling `mise.toml.jinja`) acts as the single source of truth for pinned local and container tool versions (`python = "3.12"`, `ruff = "0.17.8"`, `gitleaks = "8.30.1"`, `trivy = "0.77.0"`, conditional `terraform = "1.10"` & `tflint = "0.55.0"`) kept in verified lockstep with `.github/workflows/verify.yml`, plus `[tasks]` shortcuts (`verify-hook`, `verify`, `verify-integration`, `verify-all`, `setup-hooks`).
+- `mise.toml` (and Copier sibling `mise.toml.jinja`) acts as the single source of truth for pinned local and container tool versions (`python = "3.12"`, `ruff = "0.17.8"`, `gitleaks = "8.30.1"`, `trivy = "0.77.0"`, conditional `terraform = "1.10"` & `tflint = "0.55.0"`) kept in verified lockstep with `.github/workflows/verify.yml`, plus `[tasks]` shortcuts (`verify-hook`, `verify`, `verify-integration`, `verify-all`, `setup-hooks`, `doctor`).
 - `ruff.toml` provides a portable Python 3.12 lint baseline (`E`, `F`, `W`, `UP`, `B`, ignoring `E501`) protected by `_skip_if_exists`.
 - `.devcontainer/devcontainer.json` (and Copier sibling `.devcontainer/devcontainer.json.jinja`) provides a strict-JSON Ubuntu 24.04 Dev Container running as non-root `vscode` with `github-cli` and `mise` features and `postCreateCommand` delegating to `mise trust && mise install` and auto-enabling `core.hooksPath .githooks`.
 
