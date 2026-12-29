@@ -123,9 +123,16 @@ def test_copier_copy_with_terraform_enabled(tmp_path: Path) -> None:
     assert "smoke-tf/prod/terraform.tfstate" in tf_wf
     assert "us-east-2" in tf_wf
 
+    readme_tf = (dst / "README.md").read_text(encoding="utf-8")
+    assert "# smoke-tf" in readme_tf
+    assert "## Terraform (`infra/`)" in readme_tf
+    assert "`us-east-2`" in readme_tf
+    assert "fleet-sync.yml" not in readme_tf
+
     # Excluded template-only files must not leak
     for forbidden_file in (
         "copier.yaml",
+        "README.md.jinja",
         ".github/workflows/template-test.yml",
         ".github/workflows/fleet-sync.yml",
         ".github/workflows/terraform.yml.jinja",
@@ -190,6 +197,10 @@ def test_copier_copy_with_terraform_disabled(tmp_path: Path) -> None:
     assert not (dst / ".github" / "workflows" / "terraform.yml").exists()
     assert (dst / "skills" / "python-fastapi-guardrails" / "SKILL.md").is_file()
     assert (dst / "skills" / "container-supply-chain-guardrails" / "SKILL.md").is_file()
+
+    readme_notf = (dst / "README.md").read_text(encoding="utf-8")
+    assert "# smoke-notf" in readme_notf
+    assert "## Terraform" not in readme_notf
 
     mise_notf = tomllib.loads((dst / "mise.toml").read_text(encoding="utf-8"))
     assert "python" in mise_notf["tools"]
