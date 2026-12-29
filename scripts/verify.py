@@ -242,6 +242,126 @@ def validate_terraform_lockfiles(infra_dir: Path) -> list[str]:
     return errors
 
 
+REQUIRED_AWS_DEFAULT_TAGS = ("Project", "Environment", "ManagedBy", "Owner")
+PROVIDER_AWS_RE = re.compile(r'^\s*provider\s+"aws"\s*\{')
+CW_LOG_GROUP_RE = re.compile(r'^\s*resource\s+"aws_cloudwatch_log_group"\s+"[^"]+"\s*\{')
+GP2_VOLUME_RE = re.compile(r'\b(?:volume_type|storage_type)\s*=\s*"gp2"')
+LEGACY_INSTANCE_RE = re.compile(r'\b(?:instance_type|instance_class)\s*=\s*"((?:db\.)?(?:t2|m4|c4|r4)\.[^"]+)"')
+FINOPS_IGNORE_RETENTION_RE = re.compile(r"(?i)#\s*finops:ignore=retention\b")
+
+
+def _strip_hcl_comment(line: str) -> str:
+    """Strip # or // comments outside quoted strings."""
+    in_quote = False
+    escaped = False
+    for idx, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_quote:
+            escaped = True
+            continue
+        if ch == '"':
+            in_quote = not in_quote
+            continue
+        if not in_quote:
+            if ch == "#":
+                return line[:idx]
+            if ch == "/" and idx + 1 < len(line) and line[idx + 1] == "/":
+                return line[:idx]
+    return line
+
+
+def _extract_hcl_blocks(text: str, header_re: re.Pattern[str]) -> list[tuple[int, str, str]]:
+    """Extract brace-balanced HCL blocks matching ``header_re`` as ``(line_no, prev_line, block_text)``."""
+    lines = text.splitlines()
+    blocks: list[tuple[int, str, str]] = []
+    idx = 0
+    while idx < len(lines):
+        if header_re.match(lines[idx]):
+            start_line = idx + 1
+            prev_line = lines[idx - 1] if idx > 0 else ""
+            depth = 0
+            collected: list[str] = []
+            while idx < len(lines):
+                line = lines[idx]
+                collected.append(line)
+                code = _strip_hcl_comment(line)
+                depth += code.count("{") - code.count("}")
+                idx += 1
+                if depth <= 0:
+                    break
+            blocks.append((start_line, prev_line, "\n".join(collected)))
+        else:
+            idx += 1
+    return blocks
+
+
+def validate_terraform_finops(infra_dir: Path) -> list[str]:
+    """Enforce offline fail-closed Terraform FinOps cost-hygiene guardrails under ``infra/``."""
+    if not infra_dir.exists():
+        return []
+
+    errors: list[str] = []
+    for tf_file in sorted(infra_dir.rglob("*.tf")):
+        if any(part in SKIP_DIRS for part in tf_file.parts) or not tf_file.is_file():
+            continue
+        try:
+            text = tf_file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+
+        rel = tf_file.as_posix()
+
+        # 1. provider "aws" must declare default_tags with Project, Environment, ManagedBy, Owner
+        for line_no, _prev, block in _extract_hcl_blocks(text, PROVIDER_AWS_RE):
+            dt_blocks = _extract_hcl_blocks(block, re.compile(r"^\s*default_tags\s*\{"))
+            if not dt_blocks:
+                errors.append(
+                    f"{rel}:{line_no}: provider \"aws\" must declare default_tags with "
+                    f"{', '.join(REQUIRED_AWS_DEFAULT_TAGS)} (Rule 4)"
+                )
+            else:
+                dt_body = "\n".join(b[2] for b in dt_blocks)
+                missing = [
+                    key
+                    for key in REQUIRED_AWS_DEFAULT_TAGS
+                    if not re.search(rf'(?:^|[\s{{,])"?{key}"?\s*=', dt_body, flags=re.MULTILINE)
+                ]
+                if missing:
+                    errors.append(
+                        f"{rel}:{line_no}: provider \"aws\" default_tags missing required keys: "
+                        f"{', '.join(missing)} (Rule 4)"
+                    )
+
+        # 2. aws_cloudwatch_log_group must set explicit retention_in_days (unless # finops:ignore=retention)
+        for line_no, prev_line, block in _extract_hcl_blocks(text, CW_LOG_GROUP_RE):
+            if FINOPS_IGNORE_RETENTION_RE.search(prev_line) or FINOPS_IGNORE_RETENTION_RE.search(block):
+                continue
+            code_lines = "\n".join(_strip_hcl_comment(ln) for ln in block.splitlines())
+            if not re.search(r"\bretention_in_days\s*=", code_lines):
+                errors.append(
+                    f"{rel}:{line_no}: aws_cloudwatch_log_group must set explicit retention_in_days "
+                    "(or annotate with '# finops:ignore=retention' if indefinite retention is required)"
+                )
+
+        # 3 & 4. Block legacy gp2 storage and previous-generation EC2/RDS instance families
+        for line_no, raw_line in enumerate(text.splitlines(), start=1):
+            code = _strip_hcl_comment(raw_line)
+            if GP2_VOLUME_RE.search(code):
+                errors.append(
+                    f"{rel}:{line_no}: legacy gp2 volume/storage type detected; use gp3 instead"
+                )
+            inst_match = LEGACY_INSTANCE_RE.search(code)
+            if inst_match:
+                errors.append(
+                    f"{rel}:{line_no}: legacy instance type '{inst_match.group(1)}' detected; "
+                    "use current-generation families (e.g., t3/t4g, m6i/m7g, c7g, r7g)"
+                )
+
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     tests_dir = Path("tests")
@@ -407,6 +527,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {err}", file=sys.stderr)
             if os.getenv("GITHUB_ACTIONS") == "true":
                 print("::error title=Verification Gate Failed::Terraform lockfile validation failed")
+            return 1
+
+        finops_errors = validate_terraform_finops(infra_dir)
+        if finops_errors:
+            print("[FAIL] Terraform FinOps static validation failed:", file=sys.stderr)
+            for err in finops_errors:
+                print(f"  - {err}", file=sys.stderr)
+            if os.getenv("GITHUB_ACTIONS") == "true":
+                print("::error title=Verification Gate Failed::Terraform FinOps static validation failed")
             return 1
 
         if shutil.which("terraform") or strict_tools:
