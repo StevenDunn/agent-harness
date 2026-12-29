@@ -18,6 +18,7 @@ def _init_temp_repo(tmp_path: Path) -> Path:
     (repo / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
     (repo / "scripts").mkdir(parents=True)
     shutil.copy2(VERIFY_SCRIPT, repo / "scripts" / "verify.py")
+    shutil.copy2(REPO_ROOT / "scripts" / "_harness_constants.py", repo / "scripts" / "_harness_constants.py")
     shutil.copy2(REPO_ROOT / "ruff.toml", repo / "ruff.toml")
     return repo
 

@@ -29,6 +29,7 @@ def test_verify_autodiscovers_and_runs_terraform_test_for_roots_and_modules(tmp_
     (repo / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
     (repo / "scripts").mkdir(parents=True)
     shutil.copy2(VERIFY_SCRIPT, repo / "scripts" / "verify.py")
+    shutil.copy2(REPO_ROOT / "scripts" / "_harness_constants.py", repo / "scripts" / "_harness_constants.py")
     shutil.copy2(REPO_ROOT / "ruff.toml", repo / "ruff.toml")
 
     # Root with tests/ subdir
