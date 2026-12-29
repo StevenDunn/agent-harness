@@ -2,6 +2,8 @@
 """Deterministic fail-closed verification gate for agentic edits."""
 
 import argparse
+from collections.abc import Callable
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -206,6 +208,37 @@ def run_gates(gates: list[tuple[str, list[str]]]) -> int:
                 print(f"::error title=Verification Gate Failed::{msg}")
             return 1
     return 0
+
+
+@dataclass(frozen=True)
+class StaticCheck:
+    """Declarative offline static check executed by ``run_static_checks``."""
+
+    label: str
+    check_fn: Callable[[], list[str]]
+
+
+HOOK_STATIC_CHECKS: list[StaticCheck] = [
+    StaticCheck("Secret scan failed", scan_secrets),
+    StaticCheck("JSON config validation failed", validate_json_configs),
+    StaticCheck("TOML config validation failed", validate_toml_configs),
+    StaticCheck("Dockerfile hardening validation failed", validate_dockerfile),
+]
+
+
+def run_static_checks(checks: list[StaticCheck]) -> int:
+    """Execute all static checks, aggregate all failures, and emit uniform CI annotations."""
+    failed = False
+    for check in checks:
+        errors = check.check_fn()
+        if errors:
+            failed = True
+            print(f"[FAIL] {check.label}:", file=sys.stderr)
+            for err in errors:
+                print(f"  - {err}", file=sys.stderr)
+            if os.getenv("GITHUB_ACTIONS") == "true":
+                print(f"::error title=Verification Gate Failed::{check.label}")
+    return 1 if failed else 0
 
 
 def discover_terraform_roots(infra_dir: Path) -> list[Path]:
@@ -430,32 +463,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[PASS] All deterministic gates succeeded.")
         return 0
 
-    secret_hits = scan_secrets()
-    if secret_hits:
-        print("[FAIL] Secret scan failed:", file=sys.stderr)
-        for hit in secret_hits:
-            print(f"  - {hit}", file=sys.stderr)
-        return 1
-
-    json_errors = validate_json_configs()
-    if json_errors:
-        print("[FAIL] JSON config validation failed:", file=sys.stderr)
-        for err in json_errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
-
-    toml_errors = validate_toml_configs()
-    if toml_errors:
-        print("[FAIL] TOML config validation failed:", file=sys.stderr)
-        for err in toml_errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
-
-    docker_errors = validate_dockerfile()
-    if docker_errors:
-        print("[FAIL] Dockerfile hardening validation failed:", file=sys.stderr)
-        for err in docker_errors:
-            print(f"  - {err}", file=sys.stderr)
+    if run_static_checks(HOOK_STATIC_CHECKS) != 0:
         return 1
 
     gates: list[tuple[str, list[str]]] = [
@@ -561,22 +569,17 @@ def main(argv: list[str] | None = None) -> int:
 
     infra_dir = Path("infra")
     if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
-        lockfile_errors = validate_terraform_lockfiles(infra_dir)
-        if lockfile_errors:
-            print("[FAIL] Terraform lockfile validation failed:", file=sys.stderr)
-            for err in lockfile_errors:
-                print(f"  - {err}", file=sys.stderr)
-            if os.getenv("GITHUB_ACTIONS") == "true":
-                print("::error title=Verification Gate Failed::Terraform lockfile validation failed")
-            return 1
-
-        finops_errors = validate_terraform_finops(infra_dir)
-        if finops_errors:
-            print("[FAIL] Terraform FinOps static validation failed:", file=sys.stderr)
-            for err in finops_errors:
-                print(f"  - {err}", file=sys.stderr)
-            if os.getenv("GITHUB_ACTIONS") == "true":
-                print("::error title=Verification Gate Failed::Terraform FinOps static validation failed")
+        terraform_static_checks = [
+            StaticCheck(
+                "Terraform lockfile validation failed",
+                lambda: validate_terraform_lockfiles(infra_dir),
+            ),
+            StaticCheck(
+                "Terraform FinOps static validation failed",
+                lambda: validate_terraform_finops(infra_dir),
+            ),
+        ]
+        if run_static_checks(terraform_static_checks) != 0:
             return 1
 
         if shutil.which("terraform") or strict_tools:
