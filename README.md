@@ -1,174 +1,83 @@
 # Agent Harness
 
-A framework-free, spec-driven repository template for AI coding agents (`agy` / Gemini CLI and Claude Code) with deterministic, fail-closed verification gates.
+**Guardrails, verification, and PR discipline for repositories built with AI coding agents.**
 
-## Repository Structure
+`agent-harness` is a reusable [Copier](https://copier.readthedocs.io/) template for teams using AI coding tools (`agy` / Gemini CLI and Claude Code). Instead of hoping an agent remembers your rules, the repository enforces them automatically through shared instructions (`AGENTS.md`), local Git hooks, a single-command verification gate (`scripts/verify.py`), and GitHub Actions workflows.
 
-```text
-.
-├── .gitignore                       # Starter ignore rules (Python, Terraform, .env*, scan outputs)
-├── AGENTS.md                        # Root engineering contract (<150 lines)
-├── CLAUDE.md -> AGENTS.md           # Symlink for Claude Code
-├── GEMINI.md -> AGENTS.md           # Symlink for agy / Gemini CLI
-├── .gemini/
-│   └── hooks.json                   # Pre/post-tool guardrail hooks for agy
-├── .claude/
-│   └── settings.json                # Mirror permissions & hooks for Claude Code
-├── .githooks/
-│   ├── pre-commit                   # Editor-agnostic Git hook running --scope hook
-│   └── pre-push                     # Editor-agnostic Git hook running --scope unit
-├── .devcontainer/
-│   ├── devcontainer.json            # Non-root Ubuntu 24.04 Dev Container delegating to mise.toml
-│   └── devcontainer.json.jinja      # Renders project name & conditional Terraform extension
-├── .github/
-│   ├── CODEOWNERS                   # Starter code ownership blueprint (protected via _skip_if_exists)
-│   ├── dependabot.yml               # Weekly Dependabot updates for GitHub Actions (opt-in pip)
-│   ├── pull_request_template.md     # 4-phase vertical-slice PR checklist & gating PR link
-│   └── workflows/
-│       ├── verify.yml               # Always-on file/function-scoped gate (scripts/verify.py)
-│       ├── higher-scope-tests.yml   # Decoupled integration/E2E/security workflow (--scope integration)
-│       ├── pr-governance.yml        # Automated PR phase, gating-PR & Rule 6 portability checks
-│       ├── fleet-sync.yml           # Template-only central fleet Copier sync (excluded by Copier)
-│       └── template-test.yml        # Template-only Copier v9 smoke test (excluded by Copier)
-├── skills/                          # Progressive-disclosure domain workflows (agentskills.io)
-│   ├── container-supply-chain-guardrails/
-│   │   └── SKILL.md
-│   ├── python-fastapi-guardrails/
-│   │   └── SKILL.md
-│   └── terraform-guardrails/
-│       └── SKILL.md
-├── specs/
-│   ├── capabilities/                # Living system baselines (template-only excluded by Copier)
-│   │   └── INDEX.md
-│   └── changes/                     # Active delta specs & execution plans (template-only excluded)
-│       └── archive/                 # Completed slice plans archived in Phase 4
-├── docs/
-│   ├── ARCHITECTURE.md              # System architecture & ownership boundary map (excluded by Copier)
-│   ├── SECURITY_CONTROLS.md         # Living security control register
-│   ├── SECURITY_CONTROLS.md.jinja   # Starter control register rendered for new repos
-│   ├── contracts/
-│   │   └── github-main-ruleset.json # Portable UI/API-importable default-branch ruleset contract
-│   ├── runbooks/
-│   │   ├── branch-protection.md     # Operator runbook for CODEOWNERS & GitHub Rulesets
-│   │   └── fleet-copier-sync.md     # Template-only operator runbook for fleet sync (excluded)
-│   └── adr/
-│       ├── INDEX.md                 # Append-only Architecture Decision Record index
-│       ├── INDEX.md.jinja           # Renders clean ADR-0001-only INDEX.md for new repos
-│       ├── ADR-0001-harness.md      # Shared baseline ADR copied to downstream repos
-│       ├── ADR-0002-copier-template-sync.md          # Template-only ADR (excluded by Copier)
-│       ├── ADR-0003-python-docker-security-guardrails.md  # Template-only ADR (excluded by Copier)
-│       ├── ADR-0004-vertical-slices-and-pr-cadence.md     # Template-only ADR (excluded by Copier)
-│       ├── ADR-0005-decoupled-test-scopes.md              # Template-only ADR (excluded by Copier)
-│       ├── ADR-0006-pr-governance-ci.md                   # Template-only ADR (excluded by Copier)
-│       ├── ADR-0007-fleet-copier-sync.md                  # Template-only ADR (excluded by Copier)
-│       ├── ADR-0008-pinned-toolchain-mise-devcontainer.md # Template-only ADR (excluded by Copier)
-│       ├── ADR-0009-fast-hook-verification-scope.md       # Template-only ADR (excluded by Copier)
-│       ├── ADR-0010-ci-supply-chain-pinning.md            # Template-only ADR (excluded by Copier)
-│       ├── ADR-0011-editor-agnostic-git-hooks.md          # Template-only ADR (excluded by Copier)
-│       ├── ADR-0012-github-repository-governance-blueprint.md # Template-only ADR (excluded by Copier)
-│       └── ADR-0013-parallel-vertical-slices.md           # Template-only ADR (excluded by Copier)
-├── scripts/
-│   ├── _harness_constants.py        # Shared stdlib-only constants for verify.py & fleet_sync.py
-│   ├── check_command.py             # Shared regex PreToolUse command guardrail (Gemini + Claude)
-│   ├── check_pr_governance.py       # Fail-closed PR governance & Rule 6 portability validator
-│   ├── fleet_sync.py                # Template-only central fleet drift/sync CLI (excluded)
-│   ├── scaffold.py                  # Stdlib-only slice & ADR scaffolding CLI
-│   └── verify.py                    # Single-command deterministic verification gate
-├── mise.toml                        # Pinned local & Dev Container toolchain versions + tasks
-├── mise.toml.jinja                  # Renders conditional Terraform/TFLint pins for new repos
-├── ruff.toml                        # Starter Python 3.12 Ruff lint configuration
-├── .harness.toml                    # Optional additive-only verify.py config (_skip_if_exists)
-├── README.md.jinja                  # Renders clean downstream starter README.md (_skip_if_exists)
-├── copier.yaml                      # Copier template config (excluded from generated repos)
-├── {{_copier_conf.answers_file}}.jinja  # Renders .copier-answers.yml for copier update
-├── infra/                           # Terraform environments & modules
-└── tests/                           # Automated test suite (pytest; template self-tests excluded)
-```
+All control-plane scripts under `scripts/` use **Python 3.12 stdlib only** — no extra runtime dependencies required.
 
-## Core Operating Principles
+---
 
-* **Single Root Contract (`AGENTS.md`):** Shared instructions symlinked to `CLAUDE.md` and `GEMINI.md` so both CLIs follow identical rules without duplicating context.
-* **Vertical Slices Only — Parallel by Default (Rule 7):** Build in vertical slices that each deliver a single deployable feature, working multiple independent slices concurrently on isolated branches from `main` with disjoint file ownership (serializing only explicit file/contract dependencies); exceptions require explicit user approval beforehand.
-* **Phased, Approval-Gated PR Cadence (Rule 8):** Deliver every vertical slice as four sequential draft PRs (never bundled):
-  1. **PR 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`) covering all four phases, ADRs (`docs/adr/`), design preamble, and a human-readable `## Why / Motivation` narrative explaining the ADR context and spec goal *(approval gates PR 2)*.
-  2. **PR 2 — Implementation + File/Function-Scoped Tests:** Production code with tightly coupled unit tests, linting, and file-/function-level checks that always execute in the same CI/CD workflow *(gated on PR 1; gates PR 3)*.
-  3. **PR 3 — Higher-Scope Tests:** Integration, security, E2E, and other higher-scope tests decoupled from individual files so execution cadence can vary independently *(gated on PR 2; gates PR 4)*.
-  4. **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), system architecture map ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), when system boundaries or flows change), applicable interface/config contracts, `README.md`, and archiving the completed change plan from `specs/changes/<slug>.md` to `specs/changes/archive/<slug>.md` *(always required; gated on PRs 1–3)*.
-* **Append-Only Decisions (`docs/adr/`):** Log architectural choices in `docs/adr/INDEX.md` before implementation. Accepted ADRs are immutable; supersede rather than overwrite.
-* **Progressive Disclosure (`skills/`):** Keep domain-specific rules (`terraform-guardrails`, `python-fastapi-guardrails`, `container-supply-chain-guardrails`) out of the root prompt until a task matches.
-* **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation, AWS org account closure) pre-execution and run secret scans (built-in regex + Gitleaks), JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `tflint`, `checkov`, and `pytest` automatically after edits and in CI.
+## Quick Start
 
-## Bootstrapping a New Project
+### 1. Create a New Repository from This Template
 
-Install [Copier](https://copier.readthedocs.io/) (`>=9.0.0`), scaffold a new repository from `agent-harness` (instead of GitHub's "Use this template", so template-only files are excluded and `.copier-answers.yml` is generated), push it to GitHub, and run the local verification gate:
+Install [Copier](https://copier.readthedocs.io/) (`>= 9.0.0`) and scaffold your project (use Copier rather than GitHub's "Use this template" button so template-only files are excluded and `.copier-answers.yml` is created for future updates):
 
 ```bash
 copier copy gh:<owner>/agent-harness <new-repo-name>
 cd <new-repo-name>
 git init && git add -A && git commit -m "Initial commit from agent-harness"
 gh repo create <new-repo-name> --private --source=. --remote=origin --push
-python3 scripts/verify.py
 ```
 
-## Syncing Harness Updates
+### 2. Set Up Your Workstation
 
-Copier records the template version and answers in `.copier-answers.yml`. Whenever a new SemVer tag (e.g., `v0.1.0`, `v0.2.0`, `v0.3.0`) is pushed to `agent-harness`, pull harness updates into any downstream repository with a clean working tree:
+Install the pinned toolchain via [`mise`](https://mise.jdx.dev/), enable local Git hooks, and verify everything is ready:
 
 ```bash
-copier check-update
-copier update
-python3 scripts/verify.py
+mise install
+mise run setup-hooks
+mise run doctor
 ```
 
-Project-owned files (`.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/workflows/terraform.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`, `.harness.toml`) are protected via `_skip_if_exists`, and `CLAUDE.md`/`GEMINI.md` symlinks are preserved automatically.
+> **No `mise`?** Activate the native Git hooks with `git config core.hooksPath .githooks` and run `python3 scripts/verify.py --doctor`.
+> **Prefer containers?** Open the repo in VS Code Dev Containers or GitHub Codespaces — `.devcontainer/devcontainer.json` installs `mise`, pinned tools, and Git hooks automatically as non-root `vscode`.
 
-To adopt Copier in an existing repository created before `.copier-answers.yml` tracking (e.g., via GitHub Templates), run `copier copy gh:<owner>/agent-harness .` once inside the repo to generate `.copier-answers.yml` and commit it.
+---
 
-### Releasing a Harness Version
+## Day-to-Day Commands
 
-After merging changes to `main` in `agent-harness`, tag the release so `copier update` resolves it:
+| Task | With `mise` | Without `mise` |
+| :--- | :--- | :--- |
+| Check workstation health | `mise run doctor` | `python3 scripts/verify.py --doctor` |
+| Start a new feature plan | `mise run new-slice -- <slug>` | `python3 scripts/scaffold.py slice <slug>` |
+| Create a numbered ADR | `mise run new-adr -- <slug>` | `python3 scripts/scaffold.py adr <slug>` |
+| Fast pre-commit checks | `mise run verify-hook` | `python3 scripts/verify.py --scope hook` |
+| Default unit & lint gate | `mise run verify` | `python3 scripts/verify.py` |
+| Full suite (unit + E2E) | `mise run verify-all` | `python3 scripts/verify.py --scope all` |
+| Pre-flight PR governance | `mise run check-pr -- --phase <1-4>` | `python3 scripts/check_pr_governance.py --git-diff-base main --phase <1-4>` |
 
-```bash
-git tag v0.4.0
-git push origin v0.4.0
-```
+---
 
-### Automated Fleet Sync (Central Fan-Out)
+## How Changes Ship (4-Phase Vertical Slices)
 
-`.github/workflows/fleet-sync.yml` and `scripts/fleet_sync.py` (template-only, excluded from downstream copies) audit Copier drift on a weekly schedule and open `--draft` `copier update` pull requests across opted-in downstream repositories tagged with topic `agent-harness` (configurable via `vars.FLEET_SYNC_TOPIC`) whenever a new `v*` tag is pushed. See [docs/runbooks/fleet-copier-sync.md](docs/runbooks/fleet-copier-sync.md) for least-privilege GitHub App setup and dry-run instructions.
+Every feature is delivered as a small vertical slice across **four approval-gated draft PRs** (defined in [`AGENTS.md`](AGENTS.md) and enforced automatically by `.github/workflows/pr-governance.yml`):
 
-## Reproducible Toolchain (`mise` & Dev Container)
+| Phase | What Goes in the PR | Why It's Separate |
+| :--- | :--- | :--- |
+| **1 — Plan** | `specs/changes/<slug>.md` (and any ADRs under `docs/adr/`) + a human-readable `## Why / Motivation` section | Agree on the design and problem context before any code is written |
+| **2 — Implementation** | Production code + tightly coupled unit tests and linting | Fast, focused review of behavior and unit checks |
+| **3 — Higher-Scope Tests** | Integration, E2E, or security tests (`tests/integration/`, `tests/e2e/`, `tests/security/`) | Decoupled suites that can run on their own CI cadence |
+| **4 — Baseline & Archive** | Living docs (`specs/capabilities/`, `docs/SECURITY_CONTROLS.md`, `docs/ARCHITECTURE.md`, `README.md`) + archive the plan | Keeps documentation accurate once code and tests are merged |
 
-`mise.toml` is the single source of truth for pinned local and container tool versions (kept in lockstep with `.github/workflows/verify.yml`):
+Independent slices run in parallel on separate branches from `main`. Cross-cutting exceptions require an explicit `<!-- rule-7-exception: <reason> -->` comment authorized by a maintainer applying the `rule-7-approved` label.
 
-```bash
-mise install                        # Install pinned python, ruff, gitleaks, trivy (and terraform/tflint when enabled)
-mise run setup-hooks                # Enable editor-agnostic local Git hooks (.githooks/pre-commit & pre-push)
-mise run doctor                     # Verify workstation readiness (Python, hooks, .harness.toml, pinned tools)
-mise run verify-hook                # Run sub-second PostToolUse hook gates
-mise run verify                     # Run default file/function-scoped verification gates
-mise run verify-all                 # Run all verification gates and higher-scope suites
-mise run new-slice -- <slug>        # Scaffold specs/changes/<slug>.md
-mise run new-adr -- <slug>          # Scaffold next docs/adr/ADR-NNNN-<slug>.md & register in INDEX.md
-mise run check-pr -- --phase <1-4>  # Local PR phase & Rule 6 portability pre-flight before pushing
-```
+---
 
-Without `mise`, enable the same native Git hooks directly via `git config core.hooksPath .githooks`. For zero-setup containerized environments (VS Code Dev Containers or GitHub Codespaces), `.devcontainer/devcontainer.json` launches a non-root (`vscode`) Ubuntu 24.04 container with `gh` and `mise`, runs `mise trust && mise install`, and activates `.githooks/` automatically. `mise.toml`, `ruff.toml`, and `.devcontainer/devcontainer.json` are all syntax-checked fail-closed by `scripts/verify.py`.
+## What the Guardrails Protect You From
 
-## Verification Gate & CI Supply-Chain Hardening
+- **Dangerous shell commands (before execution):** `scripts/check_command.py` blocks unapproved `terraform apply`/`destroy -auto-approve`, `rm -rf /`, static AWS IAM key creation, AWS account closure, and agent self-labeling of `rule-7-approved`.
+- **Leaked secrets & broken configs (sub-second):** `--scope hook` scans for AWS/GitHub/PEM secrets, validates JSON/TOML configs, checks Dockerfile digest pinning and non-root `USER`, and runs `ruff` and `terraform fmt`.
+- **Policy, security, and FinOps regressions (pre-push & CI):** `--scope unit` adds Gitleaks, unit `pytest`, Semgrep SAST, Trivy, Terraform lockfile/FinOps/validate/`terraform test`, TFLint, and Checkov — automatically skipping optional toolchains until matching files exist.
+- **CI supply-chain tampering:** All GitHub Actions are pinned to 40-char commit SHAs with `persist-credentials: false`, `timeout-minutes: 10`, SHA-256 tarball verification, and weekly Dependabot updates.
+- **Bypassing review rules:** `.github/workflows/pr-governance.yml` fetches `scripts/check_pr_governance.py` from the trusted base branch, enforces phase boundaries and merged gating PRs, scans optional `PORTABILITY_DENYLIST` terms (Rule 6), and pairs with `docs/contracts/github-main-ruleset.json` (see [docs/runbooks/branch-protection.md](docs/runbooks/branch-protection.md)).
 
-`scripts/verify.py` executes cheapest-first and separates sub-second `PostToolUse` checks, file-/function-scoped checks, and higher-scope test suites (`tests/integration/`, `tests/e2e/`, `tests/security/`):
-
-```bash
-python3 scripts/verify.py --scope hook         # Sub-second PostToolUse hook checks only
-python3 scripts/verify.py                      # Default (--scope unit): full file/function-scoped gates
-python3 scripts/verify.py --scope integration  # Decoupled integration/e2e/security suites only
-python3 scripts/verify.py --scope all          # Everything
-```
+---
 
 ### Customizing Verification (`.harness.toml`)
 
-Downstream repositories never need to edit `scripts/verify.py` (which stays Copier-managed). Instead, declare strictly **additive-only** skip directories, extra JSON/TOML config files, or stack-specific gates in `.harness.toml` (protected via `_skip_if_exists`, validated fail-closed via stdlib `tomllib`, and executed with `shell=False`):
+Downstream repositories never need to edit `scripts/verify.py` (which stays Copier-managed). Instead, add stack-specific checks, skip directories, or extra JSON/TOML config paths in `.harness.toml` (strictly **additive-only**, parsed with stdlib `tomllib`, and executed with `shell=False`):
 
 ```toml
 [verify]
@@ -180,19 +89,57 @@ extra_toml_configs = ["pyproject.toml"]
 name = "Go Unit Tests"
 command = ["go", "test", "./..."]
 scope = "unit"        # "hook" | "unit" (default) | "integration"
-required_tool = "go"  # optional: local [skip] if absent, fail-closed in CI
+required_tool = "go"  # optional: skips locally if missing, fails closed in CI
 ```
 
-Optional toolchains (`infra/`, `tests/`, `Dockerfile`, `app/`/`src/`) are skipped automatically until matching files exist. Higher-scope tests run in `.github/workflows/higher-scope-tests.yml` so you can tune their CI triggers independently of `.github/workflows/verify.yml`. All GitHub Actions across `.github/workflows/*.yml` are pinned to immutable 40-character commit SHAs, Trivy and Gitleaks downloads are verified against official SHA-256 digests (`sha256sum -c -`) prior to extraction, CI `pip` tools are exact-pinned, and starter `.github/dependabot.yml` keeps `github-actions` patched weekly (with a commented opt-in `pip` block to uncomment once a repo adds `requirements.txt` or `pyproject.toml`).
+---
 
-## Automated PR Governance & Server-Side Branch Protection
+## Keeping Downstream Repos Up to Date
 
-`.github/workflows/pr-governance.yml` runs `scripts/check_pr_governance.py --verify-gating-pr` on every pull request (`opened`, `edited`, `reopened`, `synchronize`, `ready_for_review`) with read-only permissions (`contents: read`, `pull-requests: read`). It enforces:
+### Pull Updates Manually
 
-- **Single-phase selection & path boundaries (Rule 8):** Exactly one `Phase 1..4` checkbox checked and changed files scoped to that phase.
-- **Human-readable Phase 1 motivation (Rule 8):** Phase 1 (Preamble) PRs must include a substantive `## Why / Motivation` narrative explaining the problem context and goal (rejecting empty placeholders or bare file lists).
-- **Merged gating PRs (Rule 8):** Phases 2–4 must reference `#<pr-number>` on the `Gating PR` line and each referenced PR must be `MERGED`.
-- **Auditable exceptions (Rule 7):** User-approved cross-cutting exceptions may include `<!-- rule-7-exception: <reason> -->`.
-- **Least-privilege dependency bot allowlist:** Automated PRs from `dependabot[bot]` bypass Phase 1–4 checkboxes strictly when modifying recognized dependency, CI workflow, container, or Terraform manifests (blocking `AGENTS.md`, `scripts/`, hooks, or security control edits) while still enforcing Rule 6 portability scanning. Override with a comma-separated list or disable via the `ALLOWED_DEPENDENCY_BOTS` Actions variable (`none`).
-- **Optional Rule 6 portability denylist:** Set a comma-separated `PORTABILITY_DENYLIST` GitHub Actions repository/organization variable (empty by default so the template stays portable) to fail PRs containing personal handles or internal org identifiers.
-- **Server-side branch protection & `CODEOWNERS`:** Activate the starter `.github/CODEOWNERS` blueprint and apply `docs/contracts/github-main-ruleset.json` (requiring `verify` and `pr-governance` status checks and PR reviews on `~DEFAULT_BRANCH`) via [docs/runbooks/branch-protection.md](docs/runbooks/branch-protection.md).
+Whenever a new SemVer tag is pushed to `agent-harness`, pull updates into any downstream repo with a clean working tree:
+
+```bash
+copier check-update
+copier update
+python3 scripts/verify.py
+```
+
+Your project-owned files are protected via `_skip_if_exists` and will never be overwritten on update: `.gitignore`, `README.md`, `docs/adr/INDEX.md`, `docs/SECURITY_CONTROLS.md`, `.github/workflows/higher-scope-tests.yml`, `.github/workflows/terraform.yml`, `.github/dependabot.yml`, `.github/CODEOWNERS`, `mise.toml`, `.devcontainer/devcontainer.json`, `ruff.toml`, and `.harness.toml`.
+
+> **Adopting Copier in an existing repo?** Run `copier copy gh:<owner>/agent-harness .` once to generate `.copier-answers.yml` and commit it.
+
+### Automated Fleet Sync (Template Repo Only)
+
+Pushing a new SemVer tag (e.g., `git tag -a v0.12.0 -m "Release v0.12.0" && git push origin v0.12.0`) triggers `.github/workflows/fleet-sync.yml` (`scripts/fleet_sync.py`), which discovers opted-in repositories tagged with topic `agent-harness` (configurable via `vars.FLEET_SYNC_TOPIC`), audits drift, and opens draft `copier update` PRs. See [docs/runbooks/fleet-copier-sync.md](docs/runbooks/fleet-copier-sync.md) for GitHub App setup and dry-run usage.
+
+---
+
+## Repository Structure
+
+```text
+.
+├── AGENTS.md                        # Shared engineering contract (symlinked by CLAUDE.md & GEMINI.md)
+├── .gemini/ & .claude/              # Agent PreToolUse / PostToolUse hook wiring
+├── .githooks/                       # Editor-agnostic pre-commit (--scope hook) & pre-push (--scope unit)
+├── .devcontainer/                   # Non-root Ubuntu 24.04 Dev Container delegating to mise.toml
+├── .github/workflows/               # verify, higher-scope-tests, pr-governance, terraform.yml.jinja, template-only sync/smoke
+├── scripts/                         # Stdlib-only control plane: verify.py, scaffold.py, check_command.py, check_pr_governance.py, fleet_sync.py
+├── skills/                          # Progressive-disclosure domain guides (Terraform, Python/FastAPI, Containers)
+├── docs/                            # ARCHITECTURE.md, SECURITY_CONTROLS.md, adr/INDEX.md, contracts/, runbooks/
+├── specs/                           # Template-only living capability baselines (capabilities/) & slice plans (changes/)
+├── tests/                           # Unit & higher-scope E2E suites (template-only; 100% unit statement coverage on scripts/*.py)
+├── mise.toml & ruff.toml            # Pinned local/CI tool versions, task shortcuts, and Python 3.12 lint config
+├── .harness.toml                    # Optional additive-only downstream verification config
+├── copier.yaml & *.jinja            # Copier v9 template definition and starter templates (README, mise, workflows, docs)
+└── pytest.ini                       # Template-only strict pytest configuration (excluded by Copier)
+```
+
+### Further Reading
+- **System boundaries & diagrams:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Architectural decisions (ADRs):** [docs/adr/INDEX.md](docs/adr/INDEX.md)
+- **Security control register:** [docs/SECURITY_CONTROLS.md](docs/SECURITY_CONTROLS.md)
+- **Living capability baselines:** [specs/capabilities/INDEX.md](specs/capabilities/INDEX.md)
+- **Branch protection runbook:** [docs/runbooks/branch-protection.md](docs/runbooks/branch-protection.md)
+- **Fleet Copier sync runbook:** [docs/runbooks/fleet-copier-sync.md](docs/runbooks/fleet-copier-sync.md)
