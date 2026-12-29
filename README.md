@@ -43,6 +43,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
 │   └── changes/                     # Active delta specs & execution plans (template-only excluded)
 │       └── archive/                 # Completed slice plans archived in Phase 4
 ├── docs/
+│   ├── ARCHITECTURE.md              # System architecture & ownership boundary map (excluded by Copier)
 │   ├── SECURITY_CONTROLS.md         # Living security control register
 │   ├── SECURITY_CONTROLS.md.jinja   # Starter control register rendered for new repos
 │   ├── contracts/
@@ -88,7 +89,7 @@ A framework-free, spec-driven repository template for AI coding agents (`agy` / 
   1. **PR 1 — Preamble:** Single slice change plan (`specs/changes/<slug>.md`) covering all four phases, ADRs (`docs/adr/`), design preamble, and a human-readable `## Why / Motivation` narrative explaining the ADR context and spec goal *(approval gates PR 2)*.
   2. **PR 2 — Implementation + File/Function-Scoped Tests:** Production code with tightly coupled unit tests, linting, and file-/function-level checks that always execute in the same CI/CD workflow *(gated on PR 1; gates PR 3)*.
   3. **PR 3 — Higher-Scope Tests:** Integration, security, E2E, and other higher-scope tests decoupled from individual files so execution cadence can vary independently *(gated on PR 2; gates PR 4)*.
-  4. **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), applicable interface/config contracts, `README.md`, and archiving the completed change plan from `specs/changes/<slug>.md` to `specs/changes/archive/<slug>.md` *(always required; gated on PRs 1–3)*.
+  4. **PR 4 — Contracts & Living Baseline:** Living capability baseline (`specs/capabilities/<slice>.md`), living security control register (`docs/SECURITY_CONTROLS.md`), system architecture map ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), when system boundaries or flows change), applicable interface/config contracts, `README.md`, and archiving the completed change plan from `specs/changes/<slug>.md` to `specs/changes/archive/<slug>.md` *(always required; gated on PRs 1–3)*.
 * **Append-Only Decisions (`docs/adr/`):** Log architectural choices in `docs/adr/INDEX.md` before implementation. Accepted ADRs are immutable; supersede rather than overwrite.
 * **Progressive Disclosure (`skills/`):** Keep domain-specific rules (`terraform-guardrails`, `python-fastapi-guardrails`, `container-supply-chain-guardrails`) out of the root prompt until a task matches.
 * **Fail-Closed Gates (`scripts/verify.py` + hooks):** Block destructive commands (`terraform apply -auto-approve`, `terraform destroy -auto-approve`, static IAM key creation, AWS org account closure) pre-execution and run secret scans (built-in regex + Gitleaks), JSON config validation, Dockerfile hardening checks, ADR checks, Semgrep SAST, Trivy config scans, `terraform fmt`/`validate`, `tflint`, `checkov`, and `pytest` automatically after edits and in CI.
