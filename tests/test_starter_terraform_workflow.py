@@ -22,8 +22,8 @@ def test_starter_terraform_workflow_has_sha_pins_timeouts_split_oidc_and_detect_
     for line in uses_lines:
         assert SHA_USES_RE.match(line), f"Action not pinned to 40-char SHA: {line.strip()}"
 
-    # 10-minute timeouts on all 3 jobs + PR cancel-in-progress concurrency + plugin caching
-    assert text.count("timeout-minutes: 10") == 3
+    # 10-minute timeouts on all 4 jobs + PR cancel-in-progress concurrency + plugin caching
+    assert text.count("timeout-minutes: 10") == 4
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
     assert "TF_PLUGIN_CACHE_DIR" in text
     assert "actions/cache@" in text
@@ -40,6 +40,21 @@ def test_starter_terraform_workflow_has_sha_pins_timeouts_split_oidc_and_detect_
     assert "vars.AWS_PLAN_ROLE_ARN" in drift_section
     assert "vars.AWS_APPLY_ROLE_ARN" not in drift_section
     assert " apply " not in drift_section
+
+
+def test_starter_terraform_workflow_infracost_opt_in_and_hard_cap() -> None:
+    text = TEMPLATE.read_text(encoding="utf-8")
+    assert "  infracost:" in text
+    infracost_section = text.split("  infracost:", 1)[1].split("  apply:", 1)[0]
+
+    assert "vars.ENABLE_INFRACOST == 'true'" in infracost_section
+    assert "timeout-minutes: 10" in infracost_section
+    assert "infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17" in infracost_section
+    assert "secrets.INFRACOST_API_KEY" in infracost_section
+    assert "--behavior=update" in infracost_section
+    assert "vars.INFRACOST_MAX_MONTHLY_DIFF" in infracost_section
+    assert "diffTotalMonthlyCost" in infracost_section
+    assert "aws-actions/configure-aws-credentials" not in infracost_section
 
 
 def test_copier_yaml_gates_and_protects_starter_terraform_workflow() -> None:
