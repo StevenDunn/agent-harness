@@ -17,3 +17,4 @@
 | [ADR-0013](ADR-0013-parallel-vertical-slices.md) | Accepted | Concurrent Multi-Slice Execution as Default Agent Behavior | 2026-12-24 |
 | [ADR-0014](ADR-0014-oidc-plan-apply-role-split.md) | Accepted | Split Read-Only Plan & Write Apply OIDC Roles for Terraform CI | 2026-12-28 |
 | [ADR-0015](ADR-0015-stdlib-only-control-plane.md) | Accepted | Stdlib-Only Control Plane (`scripts/*.py`) | 2026-12-29 |
+| [ADR-0016](ADR-0016-harness-toml-downstream-config.md) | Accepted | Additive-Only `.harness.toml` Downstream Extension Point | 2026-12-29 |
