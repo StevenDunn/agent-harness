@@ -18,8 +18,11 @@ def _assert_env_and_dir_contract(workflow_text: str) -> None:
     assert "vars." not in workflow_env
 
     assert workflow_text.count("TF_WORKING_DIR: ${{ vars.TF_WORKING_DIR || 'infra/envs/prod' }}") == 4
+    assert workflow_text.count('- "infra/**"') == 2
+    assert "infra/envs/**" not in workflow_text
     apply_section = workflow_text.split("  apply:", 1)[1].split("  drift:", 1)[0]
     assert "environment: prod" in apply_section
+    assert "GITHUB_STEP_SUMMARY" in apply_section
     assert 'tf_dir = os.environ.get("TF_WORKING_DIR", "infra/envs/prod")' in workflow_text
 
 
