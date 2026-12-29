@@ -15,14 +15,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "infra/envs/**"
-      - "infra/modules/**"
+      - "infra/**"
       - ".github/workflows/terraform.yml"
   push:
     branches: [main]
     paths:
-      - "infra/envs/**"
-      - "infra/modules/**"
+      - "infra/**"
       - ".github/workflows/terraform.yml"
   schedule:
     # Daily detect-only drift check at 14:00 UTC
@@ -320,6 +318,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform Init & Apply
+        id: apply
         if: steps.config.outputs.ready == 'true'
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
@@ -331,7 +330,42 @@ jobs:
             -backend-config="key=${TF_STATE_KEY}" \
             -backend-config="region=${AWS_REGION}"
 
-          terraform -chdir="$TF_WORKING_DIR" apply -input=false -auto-approve
+          set +e
+          terraform -chdir="$TF_WORKING_DIR" apply -input=false -no-color -auto-approve > /tmp/tfapply.txt 2>&1
+          APPLY_EXIT=$?
+          set -e
+          cat /tmp/tfapply.txt
+          echo "exitcode=${APPLY_EXIT}" >> "$GITHUB_OUTPUT"
+          if [ "$APPLY_EXIT" -ne 0 ]; then
+            exit "$APPLY_EXIT"
+          fi
+
+      - name: Write Terraform apply summary
+        if: always() && steps.config.outputs.ready == 'true'
+        env:
+          APPLY_EXIT: ${{ steps.apply.outputs.exitcode }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          tf_dir = os.environ.get("TF_WORKING_DIR", "infra/envs/prod")
+          status = "Succeeded" if os.environ.get("APPLY_EXIT") == "0" else "Failed"
+          output = Path("/tmp/tfapply.txt").read_text(encoding="utf-8") if Path("/tmp/tfapply.txt").exists() else "(no apply output)"
+          if len(output) > 40000:
+              output = output[:40000] + "\n... (output truncated)"
+
+          summary = (
+              f"### Terraform Apply (`{tf_dir}` — `prod`): **{status}**\n\n"
+              "<details><summary>Show Apply Output</summary>\n\n"
+              "```hcl\n"
+              f"{output}\n"
+              "```\n"
+              "</details>\n"
+          )
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as fh:
+              fh.write(summary)
+          PY
 
   drift:
     name: Terraform Drift Detection (Detect-Only — Read-Only Role)
