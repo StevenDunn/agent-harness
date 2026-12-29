@@ -344,10 +344,11 @@ def test_validate_dockerfile_enforces_hardening(tmp_path: Path, monkeypatch: pyt
     errors = verify.validate_dockerfile()
     assert any("must not run as root" in err for err in errors)
 
-    # Multi-stage Dockerfile with non-root final stage -> passes
+    # Multi-stage Dockerfile with @sha256-pinned images and non-root final stage -> passes
+    digest = "0" * 64
     (tmp_path / "Dockerfile").write_text(
-        "FROM python:3.12-slim AS builder\nUSER root\n"
-        "FROM gcr.io/distroless/python3-debian12\nUSER 65532:65532\n",
+        f"FROM python:3.12-slim@sha256:{digest} AS builder\nUSER root\n"
+        f"FROM gcr.io/distroless/python3-debian12@sha256:{digest}\nUSER 65532:65532\n",
         encoding="utf-8",
     )
     assert verify.validate_dockerfile() == []
