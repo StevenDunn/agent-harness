@@ -89,8 +89,9 @@ def test_verify_e2e_enforces_dockerfile_hardening(tmp_path: Path) -> None:
     assert "Dockerfile hardening validation failed" in proc_bad.stderr
 
     (tmp_path / ".dockerignore").write_text(".git\n__pycache__\n", encoding="utf-8")
+    digest = "0" * 64
     (tmp_path / "Dockerfile").write_text(
-        "FROM gcr.io/distroless/python3-debian12:nonroot\nUSER 65532:65532\n",
+        f"FROM gcr.io/distroless/python3-debian12:nonroot@sha256:{digest}\nUSER 65532:65532\n",
         encoding="utf-8",
     )
     proc_ok = _run_verify(tmp_path)
