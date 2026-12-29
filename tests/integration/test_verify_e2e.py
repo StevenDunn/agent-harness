@@ -11,13 +11,11 @@ import sys
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
+from _e2e_helpers import REPO_ROOT, VERIFY_SCRIPT, run_verify, seed_minimal_repo
 
 
 def _seed_minimal_repo(root: Path) -> None:
-    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
-    (root / "docs" / "adr" / "INDEX.md").write_text("# ADRs\n", encoding="utf-8")
+    seed_minimal_repo(root)
     (root / ".gemini").mkdir(exist_ok=True)
     (root / ".claude").mkdir(exist_ok=True)
     (root / ".gemini" / "hooks.json").write_text(
@@ -35,16 +33,11 @@ def _run_verify(
     extra_env: dict[str, str] | None = None,
     extra_args: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    if extra_env:
-        env.update(extra_env)
-    cmd = [sys.executable, str(VERIFY_SCRIPT), *(extra_args or [])]
-    return subprocess.run(
-        cmd,
-        cwd=cwd,
-        env=env,
-        capture_output=True,
-        text=True,
+    return run_verify(
+        cwd,
+        *(extra_args or []),
+        script_path=VERIFY_SCRIPT,
+        env_overrides=extra_env,
     )
 
 

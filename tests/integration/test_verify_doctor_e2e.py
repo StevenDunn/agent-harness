@@ -3,24 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify.py"
-CONSTANTS_SCRIPT = REPO_ROOT / "scripts" / "_harness_constants.py"
+from _e2e_helpers import seed_minimal_repo
 
 
 def _seed_git_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
-    (repo / "docs" / "adr").mkdir(parents=True)
-    (repo / "docs" / "adr" / "INDEX.md").write_text("# ADR Index\n", encoding="utf-8")
-    (repo / "scripts").mkdir(parents=True)
-    shutil.copy2(VERIFY_SCRIPT, repo / "scripts" / "verify.py")
-    shutil.copy2(CONSTANTS_SCRIPT, repo / "scripts" / "_harness_constants.py")
-    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True, text=True)
-    return repo
+    return seed_minimal_repo(tmp_path / "repo", copy_scripts=True, init_git=True)
 
 
 def test_verify_doctor_e2e_checks_git_hooks_and_invalid_harness_toml(tmp_path: Path) -> None:
