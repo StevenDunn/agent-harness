@@ -15,7 +15,7 @@
   - `--scope integration` (dedicated `.github/workflows/higher-scope-tests.yml` with independently tunable triggers/schedule): runs only decoupled `pytest` suites under `tests/integration/`, `tests/e2e/`, and `tests/security/`.
   - `--scope all`: runs both `--scope unit` deterministic gates and decoupled higher-scope suites.
 - Supports read-only workstation readiness diagnostics via `python3 scripts/verify.py --doctor` (and `mise run doctor`), checking Python `>= 3.12`, `docs/adr/INDEX.md`, `.harness.toml` validity, Git `core.hooksPath == .githooks`, and `mise.toml` pinned tool availability with copy-pasteable remediation hints.
-- Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`, handles missing optional CLI binaries (`ruff`, `gitleaks`, `semgrep`, `trivy`, `terraform`, `tflint`, `checkov`) cleanly locally with explicit `[skip]` notices (zero unhandled `FileNotFoundError` tracebacks), and fails closed in CI via `VERIFY_STRICT_TOOLS: "true"` in `.github/workflows/verify.yml`.
+- Emits per-gate wall-clock durations (`[PASS] <label> (0.XXs)`), total gate elapsed summary, actionable one-line `Hint:` remediation guidance on common static-check and CLI-gate failures, and GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`; handles missing optional CLI binaries (`ruff`, `gitleaks`, `semgrep`, `trivy`, `terraform`, `tflint`, `checkov`) cleanly locally with explicit `[skip]` notices (zero unhandled `FileNotFoundError` tracebacks), and fails closed in CI via `VERIFY_STRICT_TOOLS: "true"` in `.github/workflows/verify.yml`.
 
 ## 3. Verification Inventory
 - **Unit (`--scope unit`):**
@@ -24,6 +24,7 @@
   - `tests/test_shared_constants.py` (2 tests enforcing shared `scripts/_harness_constants.py` imports)
   - `tests/test_verify_registry.py` (3 tests for `StaticCheck` registry & aggregated diagnostics)
   - `tests/test_verify_doctor.py` (3 tests for `--doctor` workstation diagnostics & `mise` task)
+  - `tests/test_verify_timing_hints.py` (2 tests for per-gate timing & actionable fix hints)
   - `tests/test_harness_config.py` (8 tests for additive-only `.harness.toml` loader, path confinement & `VERIFY_SKIP_EXTRA_GATES`)
   - `tests/test_terraform_lockfile.py` (2 tests)
   - `tests/test_terraform_finops.py` (3 tests)
@@ -31,7 +32,7 @@
   - `tests/test_dockerfile_pinning.py` (2 tests)
   - `tests/test_pem_secret_scan.py` (2 tests)
 - **Higher-Scope E2E (`--scope integration`):**
-  - `tests/integration/test_verify_e2e.py` (42 black-box subprocess tests)
+  - `tests/integration/test_verify_e2e.py` (43 black-box subprocess tests)
   - `tests/integration/test_verify_doctor_e2e.py` (1 black-box subprocess test)
   - `tests/integration/test_harness_config_e2e.py` (4 black-box subprocess tests)
   - `tests/integration/test_terraform_lockfile_e2e.py` (1 test)
