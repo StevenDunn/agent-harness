@@ -14,6 +14,7 @@
   - `--scope unit` (default before commit/push and always-on in `.github/workflows/verify.yml`): all `--scope hook` checks plus Gitleaks secret scan (`gitleaks dir --no-banner --redact --exit-code 1 .`, pinned `v8.30.1` in CI, graceful `[skip]` when absent locally), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform lockfile hygiene (`.terraform.lock.hcl` required on roots declaring `required_providers`, forbidden under `infra/modules/`) + offline FinOps cost-hygiene checks (`provider "aws"` `default_tags`, `aws_cloudwatch_log_group` `retention_in_days`, blocking legacy `gp2` volumes and `t2`/`m4`/`c4`/`r4` instance families) + format / multi-root `init -backend=false` + `validate` across `infra/envs/*`, sibling roots like `infra/bootstrap/`, and flat `infra/*.tf` (excluding `infra/modules/`) + auto-discovered native `terraform test` (`*.tftest.hcl`) across roots and reusable modules / optional TFLint / Checkov.
   - `--scope integration` (dedicated `.github/workflows/higher-scope-tests.yml` with independently tunable triggers/schedule): runs only decoupled `pytest` suites under `tests/integration/`, `tests/e2e/`, and `tests/security/`.
   - `--scope all`: runs both `--scope unit` deterministic gates and decoupled higher-scope suites.
+- Supports read-only workstation readiness diagnostics via `python3 scripts/verify.py --doctor` (and `mise run doctor`), checking Python `>= 3.12`, `docs/adr/INDEX.md`, `.harness.toml` validity, Git `core.hooksPath == .githooks`, and `mise.toml` pinned tool availability with copy-pasteable remediation hints.
 - Emits GitHub Actions `::error` annotations when `GITHUB_ACTIONS=true`, handles missing optional CLI binaries (`ruff`, `gitleaks`, `semgrep`, `trivy`, `terraform`, `tflint`, `checkov`) cleanly locally with explicit `[skip]` notices (zero unhandled `FileNotFoundError` tracebacks), and fails closed in CI via `VERIFY_STRICT_TOOLS: "true"` in `.github/workflows/verify.yml`.
 
 ## 3. Verification Inventory
@@ -22,6 +23,7 @@
   - `tests/test_stdlib_only_scripts.py` (3 AST contract tests enforcing `ADR-0015`)
   - `tests/test_shared_constants.py` (2 tests enforcing shared `scripts/_harness_constants.py` imports)
   - `tests/test_verify_registry.py` (3 tests for `StaticCheck` registry & aggregated diagnostics)
+  - `tests/test_verify_doctor.py` (3 tests for `--doctor` workstation diagnostics & `mise` task)
   - `tests/test_harness_config.py` (8 tests for additive-only `.harness.toml` loader, path confinement & `VERIFY_SKIP_EXTRA_GATES`)
   - `tests/test_terraform_lockfile.py` (2 tests)
   - `tests/test_terraform_finops.py` (3 tests)
@@ -30,6 +32,7 @@
   - `tests/test_pem_secret_scan.py` (2 tests)
 - **Higher-Scope E2E (`--scope integration`):**
   - `tests/integration/test_verify_e2e.py` (42 black-box subprocess tests)
+  - `tests/integration/test_verify_doctor_e2e.py` (1 black-box subprocess test)
   - `tests/integration/test_harness_config_e2e.py` (4 black-box subprocess tests)
   - `tests/integration/test_terraform_lockfile_e2e.py` (1 test)
   - `tests/integration/test_terraform_finops_e2e.py` (1 test)
