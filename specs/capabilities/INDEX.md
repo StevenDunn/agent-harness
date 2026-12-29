@@ -10,6 +10,7 @@
 | **Copier Template & Fleet Sync** | [fleet-sync.md](fleet-sync.md) | `copier.yaml`, `scripts/fleet_sync.py`, `fleet-sync.yml`, `template-test.yml`, `docs/runbooks/fleet-copier-sync.md` |
 | **Progressive-Disclosure Skills** | [skills.md](skills.md) | `skills/terraform-guardrails/`, `skills/python-fastapi-guardrails/`, `skills/container-supply-chain-guardrails/` |
 
-## Related Decisions
+## Related Decisions & Maps
+- `docs/ARCHITECTURE.md` (system architecture, trust boundaries, and template-vs-downstream ownership map)
 - `docs/adr/INDEX.md` (`ADR-0001` through `ADR-0015`)
 - `docs/SECURITY_CONTROLS.md` (`AH-SEC-01` through `AH-SEC-17`)
