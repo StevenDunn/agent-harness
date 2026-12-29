@@ -29,6 +29,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Cache pip packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-template-3.12-${{ hashFiles('.github/workflows/template-test.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-template-3.12-
+
       - name: Install Copier and Pytest
         run: python3 -m pip install --quiet copier==9.19.2 pytest==9.2.0 pyyaml==6.0.2
 

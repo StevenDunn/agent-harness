@@ -116,7 +116,8 @@ def scaffold_adr(
     target.write_text(content, encoding="utf-8")
 
     index_path = adr_dir / "INDEX.md"
-    row = f"| [{adr_id}]({filename}) | Proposed | {heading} | {iso_date} |\n"
+    table_heading = " ".join(heading.splitlines()).replace("|", "\\|")
+    row = f"| [{adr_id}]({filename}) | Proposed | {table_heading} | {iso_date} |\n"
     if not index_path.exists():
         header = (
             "# Architecture Decision Records\n\n"
