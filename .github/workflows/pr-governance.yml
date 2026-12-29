@@ -2,7 +2,7 @@ name: PR Governance Check
 
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -46,8 +46,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           PORTABILITY_DENYLIST: ${{ vars.PORTABILITY_DENYLIST }}
           ALLOWED_DEPENDENCY_BOTS: ${{ vars.ALLOWED_DEPENDENCY_BOTS }}
+          ALLOWED_RULE7_BOTS: ${{ vars.ALLOWED_RULE7_BOTS }}
         run: |
           python3 /tmp/check_pr_governance.py \
             --files-file /tmp/pr-changed-files.txt \
