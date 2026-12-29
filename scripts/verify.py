@@ -134,6 +134,10 @@ def validate_toml_configs() -> list[str]:
     return errors
 
 
+FROM_LINE_RE = re.compile(r"(?i)^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?\s*$")
+SHA256_DIGEST_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
+
+
 def validate_dockerfile() -> list[str]:
     dockerfile = Path("Dockerfile")
     if not dockerfile.exists():
@@ -144,6 +148,26 @@ def validate_dockerfile() -> list[str]:
         errors.append("Dockerfile exists without a companion .dockerignore file")
 
     text = dockerfile.read_text(encoding="utf-8")
+    declared_stages: set[str] = set()
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        match = FROM_LINE_RE.match(raw_line)
+        if not match:
+            continue
+        image = match.group(1)
+        stage = match.group(2)
+        image_lower = image.lower()
+        if (
+            image_lower != "scratch"
+            and image_lower not in declared_stages
+            and not SHA256_DIGEST_RE.search(image)
+        ):
+            errors.append(
+                f"Dockerfile:{line_no}: base image '{image}' must be pinned to an immutable "
+                "@sha256:<64-hex> digest"
+            )
+        if stage:
+            declared_stages.add(stage.lower())
+
     stages = re.split(r"(?im)^\s*FROM\s+", text)
     if len(stages) < 2:
         errors.append("Dockerfile has no valid FROM stage")
