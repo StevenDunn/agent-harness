@@ -15,6 +15,12 @@ import subprocess
 import sys
 import tempfile
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _harness_constants import HOOK_SCOPE, SKIP_DIRS  # noqa: E402
+
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 COMMIT_LINE_RE = re.compile(r"^\s*_commit:\s*([^\s#]+)")
 CONFLICT_MARKER = "<<<<<<<"
@@ -329,6 +335,8 @@ def _has_conflict_markers(workdir: Path) -> bool:
         if len(line) < 4:
             continue
         rel_path = line[3:].strip().split(" -> ")[-1]
+        if any(part in SKIP_DIRS for part in Path(rel_path).parts):
+            continue
         file_path = workdir / rel_path
         if file_path.is_file():
             data = file_path.read_bytes()
@@ -387,7 +395,7 @@ def sync_repository(
         verify_ok = True
         if (workdir / "scripts" / "verify.py").is_file():
             verify_proc = _run_cmd(
-                [sys.executable, "scripts/verify.py", "--scope", "hook"],
+                [sys.executable, "scripts/verify.py", "--scope", HOOK_SCOPE],
                 cwd=workdir,
                 env=build_scrubbed_verify_env(),
             )
