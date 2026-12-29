@@ -369,3 +369,108 @@ def test_fleet_sync_e2e_discovers_private_repos_via_installation_api_and_falls_b
     assert "| `example-org/public-fallback` | `v0.5.0` | `v0.5.0` | `up-to-date` |" in user_proc.stdout
     assert "example-org/agent-harness" not in user_proc.stdout
 
+
+def test_fleet_sync_e2e_live_sync_scrubs_credentials_and_runs_hook_scope(
+    tmp_path: Path,
+) -> None:
+    remote_repo = tmp_path / "service-spy.git"
+    seed_repo = tmp_path / "seed"
+    verify_spy_log = tmp_path / "verify_spy.log"
+
+    subprocess.run(["git", "init", "--bare", str(remote_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(remote_repo), str(seed_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=seed_repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=seed_repo, check=True)
+    (seed_repo / ".copier-answers.yml").write_text("_commit: v0.3.0\n", encoding="utf-8")
+    (seed_repo / "scripts").mkdir()
+    (seed_repo / "scripts" / "verify.py").write_text(
+        "import json, os, pathlib, sys\n"
+        "leaked = sorted(\n"
+        "    k for k in os.environ\n"
+        "    if k in ('GH_TOKEN', 'GITHUB_TOKEN') or k.startswith(('GIT_CONFIG_', 'FLEET_SYNC_'))\n"
+        ")\n"
+        f"pathlib.Path({str(verify_spy_log)!r}).write_text(\n"
+        "    json.dumps({'argv': sys.argv[1:], 'leaked': leaked}), encoding='utf-8'\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "-A"], cwd=seed_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=seed_repo, check=True, capture_output=True)
+    subprocess.run(["git", "push", "origin", "HEAD"], cwd=seed_repo, check=True, capture_output=True)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    isolated_home = tmp_path / "home"
+    isolated_home.mkdir()
+
+    answers_b64 = base64.b64encode(b"_commit: v0.3.0\n").decode("ascii")
+    gh_stub = bin_dir / "gh"
+    gh_stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "api" ]; then\n'
+        f'  echo "{answers_b64}"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "list" ]; then\n'
+        '  echo "[]"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "$1" = "repo" ] && [ "$2" = "clone" ]; then\n'
+        f'  git clone "{remote_repo}" "$4"\n'
+        "  exit $?\n"
+        "fi\n"
+        'if [ "$1" = "pr" ] && [ "$2" = "create" ]; then\n'
+        '  echo "https://github.com/example-org/service-spy/pull/12"\n'
+        "  exit 0\n"
+        "fi\n"
+        'echo "unexpected gh invocation: $*" >&2\n'
+        "exit 2\n",
+        encoding="utf-8",
+    )
+    gh_stub.chmod(gh_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    copier_stub = bin_dir / "copier"
+    copier_stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import pathlib, sys\n"
+        "dst = pathlib.Path(sys.argv[-1])\n"
+        "(dst / '.copier-answers.yml').write_text('_commit: v0.4.0\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    copier_stub.chmod(copier_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    env["HOME"] = str(isolated_home)
+    env["GH_TOKEN"] = "fake-installation-token"
+    env["GITHUB_TOKEN"] = "fake-github-token"
+    env["FLEET_SYNC_PRIVATE_KEY"] = "fake-app-key"
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "credential.helper"
+    env["GIT_CONFIG_VALUE_0"] = "!gh auth git-credential"
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--mode",
+            "sync",
+            "--repos",
+            "example-org/service-spy",
+            "--target-version",
+            "v0.4.0",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert verify_spy_log.is_file()
+
+    import json
+
+    spy_data = json.loads(verify_spy_log.read_text(encoding="utf-8"))
+    assert spy_data["argv"] == ["--scope", "hook"]
+    assert spy_data["leaked"] == []
+
+
