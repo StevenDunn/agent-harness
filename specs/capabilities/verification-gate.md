@@ -7,7 +7,7 @@
 - `.githooks/pre-commit` (`--scope hook`) and `.githooks/pre-push` (`--scope unit`) extend identical fail-closed local checks to every editor, IDE, and coding agent via native Git `core.hooksPath` (activated via `mise run setup-hooks` or `git config core.hooksPath .githooks`, and enabled automatically in Dev Containers).
 
 ## 2. Deterministic Verification Gate (`scripts/verify.py`)
-- Strictly Python 3.12 stdlib-only control plane (`ADR-0015`).
+- Strictly Python 3.12 stdlib-only control plane (`ADR-0015`), sharing control-plane constants (`SKIP_DIRS`, `DECOUPLED_TEST_DIRS`, `VERIFY_SCOPES`, `HOOK_SCOPE`, `ADR_INDEX_PATH`, `REQUIRED_AWS_DEFAULT_TAGS`) with `scripts/fleet_sync.py` via `scripts/_harness_constants.py` while keeping `scripts/check_pr_governance.py` strictly single-file standalone.
 - Executes fail-closed checks cheapest-first with `--scope {hook,unit,integration,all}` (default `unit`), running offline static checks via a declarative `StaticCheck` registry (`STATIC_CHECKS` + `run_static_checks()`) that aggregates all failures in a single pass with uniform `::error title=Verification Gate Failed::<label>` annotations when `GITHUB_ACTIONS=true`:
   - `--scope hook` (sub-second `PostToolUse` hook tier): hardcoded secret scan (`AKIA*`, `ASIA*`, `aws_secret_access_key`, `gh[pousr]_*`, `github_pat_*`, PEM private key headers), JSON syntax validation (`.gemini/hooks.json`, `.claude/settings.json`, `.devcontainer/devcontainer.json`, `docs/contracts/github-main-ruleset.json`), TOML syntax validation (`mise.toml`, `ruff.toml`), Dockerfile hardening validation (`.dockerignore` presence, immutable `@sha256:<64-hex>` pinning on external `FROM` base images allowing `scratch` and `AS <stage>` aliases, non-root final `USER` rejecting `root`, `root:<group>`, `0`, `0:<group>`, and inline-commented root variants), ADR index presence (`docs/adr/INDEX.md`), `Ruff Python Lint` (`ruff check .`, pinned `0.17.8` in CI/mise, graceful `[skip]` when absent locally), and fast `terraform fmt -check` (when `infra/*.tf` and `terraform` exist), explicitly deferring heavyweight scanners and test runners to `--scope unit`.
   - `--scope unit` (default before commit/push and always-on in `.github/workflows/verify.yml`): all `--scope hook` checks plus Gitleaks secret scan (`gitleaks dir --no-banner --redact --exit-code 1 .`, pinned `v8.30.1` in CI, graceful `[skip]` when absent locally), file-/function-scoped `pytest` under `tests/` (ignoring decoupled `tests/integration/`, `tests/e2e/`, `tests/security/` with an explicit `[skip]` notice), Semgrep SAST (`p/python`, `p/owasp-top-ten`), Trivy config scanning (`CRITICAL,HIGH`), and Terraform lockfile hygiene (`.terraform.lock.hcl` required on roots declaring `required_providers`, forbidden under `infra/modules/`) + offline FinOps cost-hygiene checks (`provider "aws"` `default_tags`, `aws_cloudwatch_log_group` `retention_in_days`, blocking legacy `gp2` volumes and `t2`/`m4`/`c4`/`r4` instance families) + format / multi-root `init -backend=false` + `validate` across `infra/envs/*`, sibling roots like `infra/bootstrap/`, and flat `infra/*.tf` (excluding `infra/modules/`) + auto-discovered native `terraform test` (`*.tftest.hcl`) across roots and reusable modules / optional TFLint / Checkov.
@@ -19,6 +19,7 @@
 - **Unit (`--scope unit`):**
   - `tests/test_harness_contract.py` (17 tests)
   - `tests/test_stdlib_only_scripts.py` (3 AST contract tests enforcing `ADR-0015`)
+  - `tests/test_shared_constants.py` (2 tests enforcing shared `scripts/_harness_constants.py` imports)
   - `tests/test_verify_registry.py` (3 tests for `StaticCheck` registry & aggregated diagnostics)
   - `tests/test_terraform_lockfile.py` (2 tests)
   - `tests/test_terraform_finops.py` (3 tests)
@@ -26,7 +27,7 @@
   - `tests/test_dockerfile_pinning.py` (2 tests)
   - `tests/test_pem_secret_scan.py` (2 tests)
 - **Higher-Scope E2E (`--scope integration`):**
-  - `tests/integration/test_verify_e2e.py` (41 black-box subprocess tests)
+  - `tests/integration/test_verify_e2e.py` (42 black-box subprocess tests)
   - `tests/integration/test_terraform_lockfile_e2e.py` (1 test)
   - `tests/integration/test_terraform_finops_e2e.py` (1 test)
   - `tests/integration/test_terraform_test_discovery_e2e.py` (1 test)
