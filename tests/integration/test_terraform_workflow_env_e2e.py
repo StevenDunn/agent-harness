@@ -60,3 +60,34 @@ def test_terraform_workflow_env_and_dir_e2e_copier_rendered(tmp_path: Path) -> N
     rendered = dest / ".github" / "workflows" / "terraform.yml"
     assert rendered.is_file()
     _assert_env_and_dir_contract(rendered.read_text(encoding="utf-8"))
+
+
+def test_copier_omits_starter_terraform_workflow_when_disabled(tmp_path: Path) -> None:
+    dest = tmp_path / "downstream-custom-tf"
+    proc = subprocess.run(
+        [
+            "copier",
+            "copy",
+            "--defaults",
+            "--vcs-ref=HEAD",
+            "--data",
+            "project_name=custom-tf-demo",
+            "--data",
+            "include_terraform=true",
+            "--data",
+            "include_starter_terraform_workflow=false",
+            "--data",
+            "aws_region=us-east-2",
+            str(REPO_ROOT),
+            str(dest),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        pytest.fail(f"copier copy failed: {proc.stderr}\n{proc.stdout}")
+
+    assert not (dest / ".github" / "workflows" / "terraform.yml").exists()
+    assert (dest / "skills" / "terraform-guardrails" / "SKILL.md").is_file()
+
