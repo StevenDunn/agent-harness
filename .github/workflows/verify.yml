@@ -90,6 +90,15 @@ jobs:
         with:
           tflint_version: "v0.55.0"
 
+      - name: Cache TFLint plugins
+        if: steps.detect.outputs.has_infra == 'true' && steps.detect.outputs.has_tflint == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.tflint.d/plugins
+          key: ${{ runner.os }}-tflint-plugins-${{ hashFiles('.tflint.hcl') }}
+          restore-keys: |
+            ${{ runner.os }}-tflint-plugins-
+
       - name: Install Checkov
         if: steps.detect.outputs.has_infra == 'true'
         run: python3 -m pip install --quiet checkov==3.4.16
@@ -131,6 +140,7 @@ jobs:
       - name: Run fail-closed verification gate
         env:
           VERIFY_STRICT_TOOLS: "true"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -d "infra" ] && [ "${{ steps.detect.outputs.has_infra }}" != "true" ]; then
             python3 scripts/verify.py --skip-terraform

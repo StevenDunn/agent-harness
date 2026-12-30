@@ -477,6 +477,8 @@ def test_verify_workflow_smart_terraform_path_skip_contract() -> None:
     assert "fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}" in wf
     assert 'git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD"' in wf
     assert "python3 scripts/verify.py --skip-terraform" in wf
+    assert "path: ~/.tflint.d/plugins" in wf
+    assert "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in wf
 
 
 
