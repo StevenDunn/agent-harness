@@ -80,5 +80,10 @@ def test_starter_terraform_workflow_prod_environment_and_configurable_working_di
 
 def test_copier_yaml_gates_and_protects_starter_terraform_workflow() -> None:
     copier = COPIER.read_text(encoding="utf-8")
-    assert "{% if not include_terraform %}/.github/workflows/terraform.yml*{% endif %}" in copier
+    assert (
+        "{% if not include_terraform or not include_starter_terraform_workflow %}"
+        "/.github/workflows/terraform.yml*{% endif %}"
+    ) in copier
+    assert "include_starter_terraform_workflow:" in copier
+    assert 'when: "{{ include_terraform }}"' in copier
     assert '".github/workflows/terraform.yml"' in copier
