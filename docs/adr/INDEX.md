@@ -18,3 +18,4 @@
 | [ADR-0014](ADR-0014-oidc-plan-apply-role-split.md) | Accepted | Split Read-Only Plan & Write Apply OIDC Roles for Terraform CI | 2026-12-28 |
 | [ADR-0015](ADR-0015-stdlib-only-control-plane.md) | Accepted | Stdlib-Only Control Plane (`scripts/*.py`) | 2026-12-29 |
 | [ADR-0016](ADR-0016-harness-toml-downstream-config.md) | Accepted | Additive-Only `.harness.toml` Downstream Extension Point | 2026-12-29 |
+| [ADR-0017](ADR-0017-parallel-terraform-gates-and-smart-ci-path-skip.md) | Accepted | Parallel Terraform Validation/Tests & Smart Path-Aware CI Skip in `verify.yml` | 2026-12-30 |
