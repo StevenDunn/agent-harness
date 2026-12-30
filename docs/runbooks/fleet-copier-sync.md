@@ -51,8 +51,9 @@ In your `agent-harness` repository (**Settings → Secrets and variables → Act
 - For each outdated repository, `scripts/fleet_sync.py` (using scoped `GIT_CONFIG_*` env vars to delegate HTTPS auth to `gh auth git-credential` with `GIT_TERMINAL_PROMPT=0`, never mutating `~/.gitconfig`):
   1. Clones into an isolated temporary directory and checks out `chore/copier-update-<tag>`.
   2. Runs `copier update --defaults --skip-answered --conflict inline --vcs-ref <tag>`.
-  3. Runs `python3 scripts/verify.py` and checks for `<<<<<<<` inline conflict markers.
-  4. Pushes the branch and opens (or updates) a **draft PR** (`--draft`) carrying `<!-- rule-7-exception: Automated Copier harness sync to <tag> -->` so downstream `.github/workflows/pr-governance.yml` validates cleanly while keeping human review mandatory.
+  3. Automatically generates missing cross-platform (`linux_amd64`, `darwin_arm64`) `.terraform.lock.hcl` files for any Terraform root declaring `required_providers` without a lockfile (and removes temporary `.terraform/` directories).
+  4. Runs `python3 scripts/verify.py --scope hook` (with scrubbed credentials) and checks for `<<<<<<<` inline conflict markers.
+  5. Pushes the branch and opens (or updates) a **draft PR** (`--draft`) carrying `<!-- rule-7-exception: Automated Copier harness sync to <tag> -->` so downstream `.github/workflows/pr-governance.yml` validates cleanly while keeping human review mandatory.
 
 ### Local CLI Usage
 No global `gh auth setup-git` is required — as long as `gh` is authenticated (or `GH_TOKEN` is exported), `scripts/fleet_sync.py` scopes git credential auth per subprocess automatically:
