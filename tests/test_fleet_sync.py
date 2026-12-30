@@ -548,3 +548,78 @@ def test_main_and_entrypoint_paths(monkeypatch, tmp_path: Path) -> None:
     assert scripts_dir in sys.path
 
 
+def test_ensure_terraform_lockfiles_and_workflow_setup(tmp_path: Path, monkeypatch) -> None:
+    import subprocess
+
+    # Workflow installs SHA-pinned hashicorp/setup-terraform
+    wf = (REPO_ROOT / ".github" / "workflows" / "fleet-sync.yml").read_text(encoding="utf-8")
+    assert "hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e" in wf
+    assert "terraform_wrapper: false" in wf
+
+    # 1. No infra/ directory -> empty errors
+    assert fleet_sync.ensure_terraform_lockfiles(tmp_path) == []
+
+    # 2. Root with lockfile + root without required_providers -> skipped
+    locked = tmp_path / "infra" / "envs" / "locked"
+    locked.mkdir(parents=True)
+    (locked / "versions.tf").write_text("terraform { required_providers {} }\n", encoding="utf-8")
+    (locked / ".terraform.lock.hcl").write_text("# locked\n", encoding="utf-8")
+
+    no_prov = tmp_path / "infra" / "envs" / "noprov"
+    no_prov.mkdir(parents=True)
+    (no_prov / "main.tf").write_text('output "x" { value = 1 }\n', encoding="utf-8")
+    assert fleet_sync.ensure_terraform_lockfiles(tmp_path) == []
+
+    # 3. Missing lockfile + terraform absent on PATH -> graceful no-op
+    prod = tmp_path / "infra" / "envs" / "prod"
+    prod.mkdir(parents=True)
+    (prod / "versions.tf").write_text("terraform { required_providers { aws = {} } }\n", encoding="utf-8")
+    monkeypatch.setattr(fleet_sync.shutil, "which", lambda _name: None)
+    assert fleet_sync.ensure_terraform_lockfiles(tmp_path) == []
+
+    # 4. terraform present: success (and removes temporary .terraform/)
+    monkeypatch.setattr(fleet_sync.shutil, "which", lambda _name: "/usr/bin/terraform")
+
+    def fake_ok(cmd: list[str], cwd=None, env=None):
+        if "init" in cmd:
+            (prod / ".terraform").mkdir(exist_ok=True)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(fleet_sync, "_run_cmd", fake_ok)
+    assert fleet_sync.ensure_terraform_lockfiles(tmp_path) == []
+    assert not (prod / ".terraform").exists()
+
+    # 5. terraform init failure
+    monkeypatch.setattr(
+        fleet_sync,
+        "_run_cmd",
+        lambda cmd, cwd=None, env=None: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="init boom"),
+    )
+    init_errs = fleet_sync.ensure_terraform_lockfiles(tmp_path)
+    assert len(init_errs) == 1 and "terraform init failed (init boom)" in init_errs[0]
+
+    # 6. terraform providers lock failure
+    def fake_lock_fail(cmd: list[str], cwd=None, env=None):
+        if "lock" in cmd:
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="lock boom")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(fleet_sync, "_run_cmd", fake_lock_fail)
+    lock_errs = fleet_sync.ensure_terraform_lockfiles(tmp_path)
+    assert len(lock_errs) == 1 and "terraform providers lock failed (lock boom)" in lock_errs[0]
+
+    # 7. sync_repository surfaces ensure_terraform_lockfiles failure cleanly
+    monkeypatch.setattr(
+        fleet_sync,
+        "_run_cmd",
+        lambda cmd, cwd=None, env=None: subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""),
+    )
+    monkeypatch.setattr(fleet_sync, "ensure_terraform_lockfiles", lambda _wd: ["infra/envs/prod: lock failed"])
+    action, pr_url = fleet_sync.sync_repository(
+        "org/demo", "v0.1.0", "v0.2.0", "org/agent-harness", dry_run=False
+    )
+    assert pr_url is None
+    assert "terraform lockfile generation failed" in action
+
+
+

@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,10 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from _harness_constants import HOOK_SCOPE, SKIP_DIRS  # noqa: E402
+from verify import discover_terraform_roots  # noqa: E402
+
+REQUIRED_PROVIDERS_RE = re.compile(r"\brequired_providers\b")
+LOCKFILE_PLATFORMS = ("linux_amd64", "darwin_arm64")
 
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 COMMIT_LINE_RE = re.compile(r"^\s*_commit:\s*([^\s#]+)")
@@ -347,6 +352,54 @@ def _has_conflict_markers(workdir: Path) -> bool:
     return False
 
 
+def ensure_terraform_lockfiles(workdir: Path) -> list[str]:
+    """Generate missing cross-platform .terraform.lock.hcl files for roots declaring required_providers."""
+    infra_dir = workdir / "infra"
+    if not infra_dir.is_dir():
+        return []
+
+    missing_roots: list[Path] = []
+    for root in discover_terraform_roots(infra_dir):
+        if (root / ".terraform.lock.hcl").is_file():
+            continue
+        if any(
+            REQUIRED_PROVIDERS_RE.search(tf.read_text(encoding="utf-8", errors="ignore"))
+            for tf in sorted(root.glob("*.tf"))
+        ):
+            missing_roots.append(root)
+
+    if not missing_roots or shutil.which("terraform") is None:
+        return []
+
+    scrubbed_env = build_scrubbed_verify_env()
+    platform_flags = [f"-platform={platform}" for platform in LOCKFILE_PLATFORMS]
+    errors: list[str] = []
+    for root in missing_roots:
+        rel = root.relative_to(workdir).as_posix()
+        try:
+            init_proc = _run_cmd(
+                ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"],
+                cwd=workdir,
+                env=scrubbed_env,
+            )
+            if init_proc.returncode != 0:
+                detail = init_proc.stderr.strip() or init_proc.stdout.strip()
+                errors.append(f"{rel}: terraform init failed ({detail[:120]})")
+                continue
+
+            lock_proc = _run_cmd(
+                ["terraform", f"-chdir={root}", "providers", "lock", *platform_flags],
+                cwd=workdir,
+                env=scrubbed_env,
+            )
+            if lock_proc.returncode != 0:
+                detail = lock_proc.stderr.strip() or lock_proc.stdout.strip()
+                errors.append(f"{rel}: terraform providers lock failed ({detail[:120]})")
+        finally:
+            shutil.rmtree(root / ".terraform", ignore_errors=True)
+    return errors
+
+
 def sync_repository(
     repo: str,
     pinned: str | None,
@@ -388,6 +441,10 @@ def sync_repository(
         if copier_proc.returncode != 0:
             detail = copier_proc.stderr.strip() or copier_proc.stdout.strip()
             return f"error: copier update failed ({detail[:120]})", None
+
+        lock_errors = ensure_terraform_lockfiles(workdir)
+        if lock_errors:
+            return f"error: terraform lockfile generation failed ({'; '.join(lock_errors)})", None
 
         diff_check = _run_cmd(["git", "status", "--porcelain"], cwd=workdir)
         if not diff_check.stdout.strip():
