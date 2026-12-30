@@ -32,7 +32,7 @@
 - **Higher-Scope E2E (`--scope integration`):**
   - `tests/_e2e_helpers.py` + `tests/integration/conftest.py` (canonical repo seeding, `VERIFY_STRICT_TOOLS` isolation, and `run_verify` fixtures shared across E2E suites)
   - `tests/integration/test_verify_e2e.py`, `test_verify_doctor_e2e.py`, `test_harness_config_e2e.py` (black-box subprocess verification, `--doctor`, and `.harness.toml` suites)
-  - `tests/integration/test_terraform_lockfile_e2e.py`, `test_terraform_finops_e2e.py`, `test_terraform_test_discovery_e2e.py` (Terraform E2E guardrails)
+  - `tests/integration/test_terraform_lockfile_e2e.py`, `test_terraform_finops_e2e.py`, `test_terraform_test_discovery_e2e.py`, `test_terraform_parallel_and_skip_e2e.py` (Terraform E2E guardrails, sequential `init` → parallel `validate`/`test`, and `--skip-terraform`)
   - `tests/integration/test_dockerfile_pinning_e2e.py` & `test_pem_secret_scan_e2e.py` (container & secret-scan E2E guardrails)
   - `tests/integration/test_unit_coverage_e2e.py` (stdlib `dis.findlinestarts` + `trace` gate permanently enforcing **100.0%** unit statement coverage across every file in `scripts/*.py`)
 
@@ -44,3 +44,4 @@
 - `docs/adr/ADR-0011-editor-agnostic-git-hooks.md`
 - `docs/adr/ADR-0015-stdlib-only-control-plane.md`
 - `docs/adr/ADR-0016-harness-toml-downstream-config.md`
+- `docs/adr/ADR-0017-parallel-terraform-gates-and-smart-ci-path-skip.md`

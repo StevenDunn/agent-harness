@@ -13,6 +13,7 @@
 - Template-only `pytest.ini` (excluded via `copier.yaml`) enforces `--strict-markers --strict-config` and registers the `copier` marker so Copier-requiring E2E tests skip explicitly rather than silently falling back when `copier` is absent locally.
 - Workflow contract and E2E tests (`tests/test_supply_chain.py`, `tests/test_ci_hygiene.py`, `tests/integration/test_ci_hygiene_e2e.py`) parse `.github/workflows/*.yml` and `terraform.yml.jinja` using a shared test-only `PyYAML` helper (`tests/_yaml_helpers.py` via `yaml.safe_load`), keeping `scripts/*.py` strictly stdlib-only (`ADR-0015`).
 - Starter `.github/dependabot.yml` schedules weekly updates for `github-actions` by default (with a commented opt-in `pip` block for repositories that add `requirements.txt` or `pyproject.toml`) and is protected under `_skip_if_exists` in `copier.yaml` so downstream repos can enable `pip` or add other ecosystems safely.
+- `.github/workflows/verify.yml` uses `fetch-depth: 0` on `pull_request` (preserving `persist-credentials: false`) and fail-closed PR diff detection to skip Terraform/TFLint/Checkov setup and invoke `scripts/verify.py --skip-terraform` on pure docs/Python PRs without stalling required status checks (`ADR-0017`).
 - Opt-in `.github/workflows/terraform.yml.jinja` renders a complete Terraform GitOps + FinOps starter workflow (`"infra/**"` triggers, `environment: prod` + `$GITHUB_STEP_SUMMARY` on `apply`, configurable job-level `vars.TF_WORKING_DIR`, split `AWS_PLAN_ROLE_ARN`/`AWS_APPLY_ROLE_ARN` OIDC roles, opt-in Infracost PR diff + hard monthly cap, and detect-only daily drift alerting).
 
 ## 3. Verification Inventory
@@ -33,3 +34,4 @@
 - `docs/adr/ADR-0008-pinned-toolchain-mise-devcontainer.md`
 - `docs/adr/ADR-0010-ci-supply-chain-pinning.md`
 - `docs/adr/ADR-0014-oidc-plan-apply-role-split.md`
+- `docs/adr/ADR-0017-parallel-terraform-gates-and-smart-ci-path-skip.md`
