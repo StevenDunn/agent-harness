@@ -3,6 +3,7 @@
 
 import argparse
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import os
@@ -280,6 +281,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Run read-only workstation readiness diagnostics and print remediation hints.",
     )
+    parser.add_argument(
+        "--skip-terraform",
+        action="store_true",
+        help=(
+            "Skip Terraform, TFLint, and Checkov gates (used by CI when a PR has no "
+            "infra/ or verification-harness changes while still reporting the required check)."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -454,6 +463,40 @@ def run_gates(gates: list[tuple[str, list[str]]]) -> int:
     total_elapsed = time.monotonic() - total_start
     if gates:
         print(f"[INFO] Completed {len(gates)} gate(s) in {total_elapsed:.2f}s")
+    return 0
+
+
+def _run_timed_gate(label: str, cmd: list[str]) -> tuple[str, bool, float]:
+    start = time.monotonic()
+    ok = run_cmd(label, cmd)
+    return label, ok, time.monotonic() - start
+
+
+def run_parallel_gates(gates: list[tuple[str, list[str]]], max_workers: int = 4) -> int:
+    """Execute independent read-only gates concurrently and report results in deterministic order."""
+    if not gates:
+        return 0
+    total_start = time.monotonic()
+    workers = min(max_workers, len(gates))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = [executor.submit(_run_timed_gate, label, cmd) for label, cmd in gates]
+        results = [future.result() for future in futures]
+
+    failed = False
+    for label, ok, elapsed in results:
+        if not ok:
+            failed = True
+            msg = f"Gate failed: {label}"
+            print(f"[FAIL] {msg} ({elapsed:.2f}s)", file=sys.stderr)
+            if os.getenv("GITHUB_ACTIONS") == "true":
+                print(f"::error title=Verification Gate Failed::{msg}")
+        else:
+            print(f"[PASS] {label} ({elapsed:.2f}s)")
+
+    if failed:
+        return 1
+    total_elapsed = time.monotonic() - total_start
+    print(f"[INFO] Completed {len(gates)} parallel gate(s) in {total_elapsed:.2f}s")
     return 0
 
 
@@ -844,7 +887,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.scope == HOOK_SCOPE:
         infra_dir = Path("infra")
-        if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
+        if args.skip_terraform:
+            print("[skip] Terraform Format: skipped via --skip-terraform")
+        elif infra_dir.exists() and any(infra_dir.rglob("*.tf")):
             if shutil.which("terraform") or strict_tools:
                 gates.append(("Terraform Format", ["terraform", "fmt", "-check", "-recursive", "infra"]))
             else:
@@ -934,8 +979,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print("[skip] Trivy Config: trivy binary not found on PATH (enforced in CI)")
 
+    parallel_tf_gates: list[tuple[str, list[str]]] = []
     infra_dir = Path("infra")
-    if infra_dir.exists() and any(infra_dir.rglob("*.tf")):
+    if args.skip_terraform:
+        print("[skip] Terraform, TFLint & Checkov: skipped via --skip-terraform")
+    elif infra_dir.exists() and any(infra_dir.rglob("*.tf")):
         terraform_static_checks = [
             StaticCheck(
                 "Terraform lockfile validation failed",
@@ -960,7 +1008,9 @@ def main(argv: list[str] | None = None) -> int:
                         ["terraform", f"-chdir={root}", "init", "-backend=false", "-input=false"],
                     )
                 )
-                gates.append((f"Terraform Validate ({root})", ["terraform", f"-chdir={root}", "validate"]))
+                parallel_tf_gates.append(
+                    (f"Terraform Validate ({root})", ["terraform", f"-chdir={root}", "validate"])
+                )
 
             initialized_roots = {r.as_posix() for r in tf_roots}
             for test_dir in discover_terraform_test_dirs(infra_dir):
@@ -971,7 +1021,9 @@ def main(argv: list[str] | None = None) -> int:
                             ["terraform", f"-chdir={test_dir}", "init", "-backend=false", "-input=false"],
                         )
                     )
-                gates.append((f"Terraform Test ({test_dir})", ["terraform", f"-chdir={test_dir}", "test"]))
+                parallel_tf_gates.append(
+                    (f"Terraform Test ({test_dir})", ["terraform", f"-chdir={test_dir}", "test"])
+                )
         else:
             print("[skip] Terraform Format/Init/Validate: terraform binary not found on PATH (enforced in CI)")
 
@@ -996,6 +1048,10 @@ def main(argv: list[str] | None = None) -> int:
     rc = run_gates(gates)
     if rc != 0:
         return rc
+    if parallel_tf_gates:
+        rc = run_parallel_gates(parallel_tf_gates)
+        if rc != 0:
+            return rc
 
     print("[PASS] All deterministic gates succeeded.")
     return 0

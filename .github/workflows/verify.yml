@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -41,7 +42,23 @@ jobs:
       - name: Detect optional toolchains
         id: detect
         run: |
-          if [ -d "infra" ]; then echo "has_infra=true" >> "$GITHUB_OUTPUT"; else echo "has_infra=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -d "infra" ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              if CHANGED=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" 2>/dev/null); then
+                if printf '%s\n' "$CHANGED" | grep -Eq '^(infra/|\.tflint\.hcl$|\.harness\.toml$|scripts/verify\.py$|scripts/_harness_constants\.py$|\.github/workflows/verify\.yml$)'; then
+                  echo "has_infra=true" >> "$GITHUB_OUTPUT"
+                else
+                  echo "has_infra=false" >> "$GITHUB_OUTPUT"
+                fi
+              else
+                echo "has_infra=true" >> "$GITHUB_OUTPUT"
+              fi
+            else
+              echo "has_infra=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "has_infra=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -d "tests" ]; then echo "has_tests=true" >> "$GITHUB_OUTPUT"; else echo "has_tests=false" >> "$GITHUB_OUTPUT"; fi
           if [ -f ".tflint.hcl" ]; then echo "has_tflint=true" >> "$GITHUB_OUTPUT"; else echo "has_tflint=false" >> "$GITHUB_OUTPUT"; fi
           if [ -f "Dockerfile" ]; then echo "has_dockerfile=true" >> "$GITHUB_OUTPUT"; else echo "has_dockerfile=false" >> "$GITHUB_OUTPUT"; fi
@@ -114,4 +131,9 @@ jobs:
       - name: Run fail-closed verification gate
         env:
           VERIFY_STRICT_TOOLS: "true"
-        run: python3 scripts/verify.py
+        run: |
+          if [ -d "infra" ] && [ "${{ steps.detect.outputs.has_infra }}" != "true" ]; then
+            python3 scripts/verify.py --skip-terraform
+          else
+            python3 scripts/verify.py
+          fi

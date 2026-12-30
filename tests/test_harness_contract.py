@@ -470,4 +470,14 @@ def test_readme_quick_start_precedes_structure_and_markdown_links_resolve() -> N
     assert broken == [], f"Broken relative Markdown link(s): {broken}"
 
 
+def test_verify_workflow_smart_terraform_path_skip_contract() -> None:
+    wf = (REPO_ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
+    # Must NOT use on.pull_request.paths: (would leave required check pending on docs-only PRs)
+    assert "\n    paths:" not in wf
+    assert "fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}" in wf
+    assert 'git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD"' in wf
+    assert "python3 scripts/verify.py --skip-terraform" in wf
+
+
+
 
