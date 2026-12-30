@@ -647,5 +647,75 @@ def test_fleet_sync_e2e_surfaces_conflict_markers_and_failed_verify_in_pr_body(
     assert "Action required" in captured_body
 
 
+def test_fleet_sync_auto_generates_missing_terraform_lockfiles_e2e(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    prod = repo / "infra" / "envs" / "prod"
+    prod.mkdir(parents=True)
+    (prod / "versions.tf").write_text(
+        'terraform { required_providers { aws = { source = "hashicorp/aws" } } }\n',
+        encoding="utf-8",
+    )
+
+    locked = repo / "infra" / "envs" / "locked"
+    locked.mkdir(parents=True)
+    (locked / "versions.tf").write_text(
+        'terraform { required_providers { aws = { source = "hashicorp/aws" } } }\n',
+        encoding="utf-8",
+    )
+    (locked / ".terraform.lock.hcl").write_text("# existing\n", encoding="utf-8")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log_file = tmp_path / "tf.log"
+    tf_stub = bin_dir / "terraform"
+    tf_stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        f"log_path = Path({str(log_file)!r})\n"
+        "args = sys.argv[1:]\n"
+        "with log_path.open('a', encoding='utf-8') as fh:\n"
+        "    fh.write(' '.join(args) + '\\n')\n"
+        "chdir = next((a.split('=', 1)[1] for a in args if a.startswith('-chdir=')), '.')\n"
+        "target = Path(chdir)\n"
+        "if 'init' in args:\n"
+        "    (target / '.terraform').mkdir(exist_ok=True)\n"
+        "if 'lock' in args:\n"
+        "    if os.environ.get('STUB_LOCK_FAIL') == '1':\n"
+        "        print('registry unreachable', file=sys.stderr)\n"
+        "        sys.exit(1)\n"
+        "    (target / '.terraform.lock.hcl').write_text('# generated\\n', encoding='utf-8')\n"
+        "sys.exit(0)\n",
+        encoding="utf-8",
+    )
+    tf_stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir.as_posix()}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    scripts_dir = str(SCRIPT.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import fleet_sync
+
+    errors = fleet_sync.ensure_terraform_lockfiles(repo)
+    assert errors == []
+    assert (prod / ".terraform.lock.hcl").read_text(encoding="utf-8") == "# generated\n"
+    assert not (prod / ".terraform").exists(), "temporary .terraform/ must be removed"
+    assert (locked / ".terraform.lock.hcl").read_text(encoding="utf-8") == "# existing\n"
+
+    logged = log_file.read_text(encoding="utf-8")
+    assert "init -backend=false -input=false" in logged
+    assert "providers lock -platform=linux_amd64 -platform=darwin_arm64" in logged
+    assert "locked" not in logged
+
+    # Fail closed when terraform providers lock fails
+    (prod / ".terraform.lock.hcl").unlink()
+    monkeypatch.setenv("STUB_LOCK_FAIL", "1")
+    fail_errors = fleet_sync.ensure_terraform_lockfiles(repo)
+    assert len(fail_errors) == 1
+    assert "terraform providers lock failed (registry unreachable)" in fail_errors[0]
+    assert not (prod / ".terraform").exists()
+
+
+
 
 
